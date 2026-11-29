@@ -1,6 +1,6 @@
 # 混淆说明（obs_feat）
 
-`obs_feat` 是 `feat/secure-runtime-nat-relay` 的混淆版。本文记录改了什么、藏了什么、以及哪些是故意保留的。
+`obs_feat` 是 `feat/secure-runtime-nat-relay` 的混淆版。本文记录改了什么、藏了什么、以及哪些是故意保留的。完整的反向映射表（混淆名 ↔ 原始名，含全部变量、文件、二进制、密钥名与 base64 编码值）见同目录的 `MAPPING.md`，出现异常时按那张表还原即可对照 `feat` 分支找到原始出处。
 
 ## 文件对照
 
