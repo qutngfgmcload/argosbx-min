@@ -1,0 +1,13 @@
+# Files excluded from the Docker build context (and therefore from the image).
+# The image only needs the obfuscated launcher; plaintext sources, docs and
+# repo metadata must never be copied into a layer.
+.git
+.github
+README.md
+LICENSE
+OBFUSCATION.md
+entrypoint.sh
+scripts/vps-install.sh
+docker-compose.yml
+.gitignore
+.gitattributes
