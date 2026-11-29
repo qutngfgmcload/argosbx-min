@@ -39,7 +39,7 @@ docker exec proxy cat /data/links.txt   # 分享链接（含密钥，不会写�
 | `SIGNAL_URL` / `SIGNAL_TOKEN` | 空 | HTTPS 信令服务器地址与 Bearer 令牌（`HY2_NAT=1` 时使用；POST `{"ip","port","uri","time"}`，客户端从其 `/target` 拉最新节点）。只接受 HTTPS，使用系统 CA 校验证书；配置令牌时必须同时提供 URL。 |
 | `SIGNAL_CA_BUNDLE` | 空 | 私有信令 CA 的 PEM bundle 路径；留空使用系统信任库。容器内令牌仅短暂保存在权限为 0600 的临时文件，不写入持久卷或 curl 命令参数，退出时删除。 |
 | `TAILSCALE` | `0` | `1` = Tailscale 用户态模式：自动打洞 + DERP 兜底，HY2 经容器稳定的 100.x 内网地址直连（见下文） |
-| `TS_AUTHKEY` | 空 | Tailscale Auth Key（首次启动必填；建议勾选 Reusable，节点身份随后持久化在 `/data/tailscale`，重启免 key） |
+| `TS_AUTHKEY` | 空 | Tailscale Auth Key（首次启动必填；建议勾选 Reusable，节点身份随后持久化在 `/data/svc-d`，重启免 key） |
 | `TS_LOGIN_SERVER` | 空 | 可选：自建 Headscale 协调服务器地址 |
 | `TS_HOSTNAME` | `NODE_NAME` | 节点在 tailnet 中的名称（仅 `A-Za-z0-9-`） |
 | `SERVER_HOST` | 自动 | 公网 IP 或域名；留空会通过 HTTPS 请求 api.ipify.org |
@@ -83,18 +83,18 @@ HY2_PORT=0  REALITY_PORT=0  ARGO=1
 
 **IPv6 出网残废的平台**：部分平台（如 cloady 等 K8s PaaS）的 DNS 正常返回 AAAA 记录、但实际无 IPv6 出网——cloudflared 会反复去连不通的 v6 边缘地址（症状：`connection with edge closed` 反复出现、隧道半死不活），Xray 出站也会先撞 v6 导致真连接测试全部超时。启动时会自动探测 IPv6 出网，不通则自动加 `--edge-ip-version 4` 并让 Xray 仅按 IPv4 解析；可用 `ARGO_EDGE_IP=4|6|auto` 覆盖。
 
-**集群 DNS 不稳的平台**：cloady 等平台的 CoreDNS 会间歇性 i/o timeout（cloudflared 日志 `Failed to initialize/refresh DNS local resolver`），期间 cloudflared 靠自动重试恢复（该版本无 `--edge` 参数，边缘发现无法绕开 DNS）。Xray 出站默认改走 DoH（探测 `1.1.1.1:443` 可达即用 `https://1.1.1.1/dns-query`），不再依赖集群 DNS；`XRAY_DNS=localhost` 可回退系统解析。
+**集群 DNS 不稳的平台**：cloady 等平台的 CoreDNS 会间歇性 i/o timeout（cloudflared 日志 `Failed to initialize/refresh DNS local resolver`），期间 cloudflared 靠自动重试恢复（该版本无 `--edge` 参数，边缘发现无法绕开 DNS）。Xray 出站默认改走 DoH（探测 `1.1.1.1:443` 可达即用 `https://1.1.1.1/dns-query`），不再依赖集群 DNS；`CORE_DNS=localhost` 可回退系统解析。
 
 **cloady 平台限制（2026-11 实测，只适合跑 Argo）**：① 入口按 Host 路由但只透传 GET 类请求，XHTTP 的上传 POST 会被入口用 Go 默认 404 挡下（对照实验：同一 POST 走 Argo 隧道返回 xray 的 400+x-padding）→ `ARGO_PUBLIC_DOMAIN` 反代直连模式不可用；② UDP 端点只挂在 AAAA-only 域名上（无 A 记录），客户端网络到它无 IPv6 路由时 HY2 不可达（入口的 A 型 IP 无 UDP 响应）；③ 自定义域 CNAME 到平台不会签发证书，入口只回 `*.cloady.io` 证书（SNI 不匹配 x509 报错）。结论：该平台用 `HY2_PORT=0` + `ARGO=1` 纯隧道模式。
 
 Argo 路径使用 **VLESS Encryption + XHTTP**：
 
-- VLESS Encryption 是端到端加密（X25519 认证、ML-KEM-768 后量子密钥交换、前向保密），Cloudflare 终止 TLS 后也只能看到密文。密钥对由 Xray 自己生成（`xray vlessenc`），保存在 `/data/secrets/argo_dec`（服务端私密）和 `argo_enc`（客户端公开串）。
+- VLESS Encryption 是端到端加密（X25519 认证、ML-KEM-768 后量子密钥交换、前向保密），Cloudflare 终止 TLS 后也只能看到密文。密钥对由 Xray 自己生成（`xray vlessenc`），保存在 `/data/secrets/c_dec`（服务端私密）和 `c_enc`（客户端公开串）。
 - XHTTP 使用 `packet-up` 模式，兼容固定隧道这类常规 CDN 回源；路径为随机值，只有拿到链接的人能访问（`*.trycloudflare.com` 临时隧道的 Worker 路径除外，见上文）。
 - UDP 无法通过 Argo，所以 HY2 不能走隧道。
 - **客户端要求**：需要支持 VLESS Encryption 和 XHTTP 的较新 Xray 内核客户端，请以所用客户端的发布说明为准。
 - Argo XHTTP 使用独立于 Reality 直连的密钥对，互不复用。
-- **从旧版（VMess-WS）升级**：旧的 `vmess://` 链接会失效，重启容器后从 `links.txt` 取新的 `vless://` 链接重新导入；`/data/secrets` 里的 Argo UUID 和路径保持不变，只会新增 `argo_dec` / `argo_enc` 两个文件。
+- **从旧版（VMess-WS）升级**：旧的 `vmess://` 链接会失效，重启容器后从 `links.txt` 取新的 `vless://` 链接重新导入；`/data/secrets` 里的 Argo UUID 和路径保持不变，只会新增 `argo_dec` / `c_enc` 两个文件。
 
 ## 部署在容器 PaaS（Northflank 等，只有 public HTTP/HTTPS 端口）
 
@@ -114,7 +114,7 @@ ARGO_PUBLIC_DOMAIN=你的平台公网域名   # 例如 xxx.northflank.app
 
 ```bash
 # 1) 生成 vlessenc 密钥对（取 X25519 组两条值）：
-docker run --rm --entrypoint /opt/bin/xray ghcr.io/qutngfgmcload/argosbx-min:latest vlessenc
+docker run --rm --entrypoint /opt/bin/svc-b ghcr.io/qutngfgmcload/argosbx-min:latest vlessenc
 # 2) 随机 UUID / 路径：uuidgen；openssl rand -hex 8
 # 3) Northflank 环境变量（Argo-only 示例）：
 #    ARGO_UUID=<uuid>
@@ -157,7 +157,7 @@ TS_AUTHKEY: "tskey-auth-..."     # Tailscale 控制台生成，建议 Reusable
 REALITY_PORT: "0"  ARGO: "0"  HY2_NAT: "0"   # TAILSCALE 与 HY2_NAT 互斥
 ```
 
-**客户端必须加入同一 tailnet**（官方 Tailscale 客户端或 Headscale）——这是与 HY2_NAT 模式最大的使用差异。链接在容器拿到 100.x 地址后写入 links.txt（`#...-ts-hy2`），**地址重启不变**；配置了 `SIGNAL_URL` 时也会上报一份。`tailscale status` 中该节点显示 `direct` 即 P2P 直连成功、`relay` 为 DERP 中转。内存代价：tailscaled 约 +40MB。
+**客户端必须加入同一 tailnet**（官方 Tailscale 客户端或 Headscale）——这是与 HY2_NAT 模式最大的使用差异。链接在容器拿到 100.x 地址后写入 links.txt（`#...-ts-a`），**地址重启不变**；配置了 `SIGNAL_URL` 时也会上报一份。`tailscale status` 中该节点显示 `direct` 即 P2P 直连成功、`relay` 为 DERP 中转。内存代价：tailscaled 约 +40MB。
 
 ## 安全设计
 
@@ -203,11 +203,11 @@ CF_TOKEN=你的CF令牌 DOMAIN=hy2.example.com bash vps-install.sh   # DNS-01 �
 ```
 
 - **DOMAIN 模式**：A 记录必须指向 VPS 且**仅 DNS（灰云）**；证书 60 天自动续期并重启服务；HY2 链接使用 `insecure=0` 做正常 CA 校验、不带 pin（避免证书续期后 pin 失效），直连 XHTTP 链接带真 TLS。混淆与真证书互斥（obfs 会把证书一起盖掉），二选一
-- 三内核与容器同版本同 SHA256 固定；密钥持久化在 `/opt/argosbx/data`，重跑不变；二进制与配置保持 root 所有，服务账户只读运行文件。systemd 服务以非 root 账户运行并启用加固、崩溃自动重启（启用 Argo 时额外运行 cloudflared 服务）
+- 三内核与容器同版本同 SHA256 固定；密钥持久化在 `/opt/svc/data`，重跑不变；二进制与配置保持 root 所有，服务账户只读运行文件。systemd 服务以非 root 账户运行并启用加固、崩溃自动重启（启用 Argo 时额外运行 cloudflared 服务）
 - 分享链接只写入权限为 0600 的 `data/links.txt`，安装日志不会打印含密钥的链接；防火墙提醒见脚本输出（HY2 是 **UDP**、XHTTP 是 TCP）
 - 固定隧道令牌保存在 root-only 凭据文件，由 systemd `LoadCredential` 在服务启动时提供；域名证书模式使用固定版本并验签的 acme.sh (3.1.6)，需安装 `git`
 - **为什么直连 XHTTP 不套 TLS**：新版 Xray 已移除 `allowInsecure`，自签证书链接会坏；自签证书对裸 IP 的伪装价值有限，而 VLESS Encryption 本身就是带认证的端到端加密。走 Cloudflare 的 Argo 链接则由 CF 提供真实证书
-- 升级内核：`SB_VERSION=... XR_VERSION=... CF_VERSION=...`（配对应 `*_SHA256_*`）重跑脚本
+- 升级内核：`CORE_A_VERSION=... CORE_B_VERSION=... CORE_C_VERSION=...`（配对应 `*_SHA256_*`）重跑脚本
 
 ## 升级内核版本
 

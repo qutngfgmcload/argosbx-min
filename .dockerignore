@@ -1,9 +1,11 @@
 .git
 .github
 .gitignore
+.gitattributes
 .dockerignore
 README.md
 LICENSE
+OBFUSCATION.md
 *.md
 *.txt
 *.log
@@ -16,3 +18,9 @@ LICENSE
 __pycache__/
 *.py[cod]
 tests/
+docker-compose.yml
+entrypoint.sh
+scripts/vps-install.sh
+scripts/cloudflared-credential.sh
+scripts/hy2-nat-relay.pl
+scripts/supervisor.pl
