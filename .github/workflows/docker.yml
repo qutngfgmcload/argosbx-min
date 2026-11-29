@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - Dockerfile
-      - entrypoint.sh
+      - entrypoint.obf.sh
       - scripts/**
       - tests/**
       - docker-compose.yml
@@ -16,7 +16,7 @@ on:
     branches: [main]
     paths:
       - Dockerfile
-      - entrypoint.sh
+      - entrypoint.obf.sh
       - scripts/**
       - tests/**
       - docker-compose.yml
@@ -40,11 +40,11 @@ jobs:
           sudo apt-get install -y bats shellcheck shfmt
       - name: Syntax and static checks
         run: |
-          bash -n entrypoint.sh scripts/*.sh
-          perl -c scripts/hy2-nat-relay.pl
-          perl -c scripts/supervisor.pl
-          shellcheck entrypoint.sh scripts/*.sh
-          shfmt -d -i 2 -sr entrypoint.sh scripts/*.sh
+          bash -n entrypoint.obf.sh scripts/*.sh
+          perl -c scripts/a-nat-relay.pl
+          perl -c scripts/supervisor.obf.pl
+          shellcheck entrypoint.obf.sh scripts/*.sh
+          shfmt -d -i 2 -sr entrypoint.obf.sh scripts/*.sh
       - name: Regression tests
         run: bats tests/entrypoint.bats
       - name: Compose and image reference checks
