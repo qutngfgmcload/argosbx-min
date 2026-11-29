@@ -267,11 +267,14 @@ if [ "$HY2_PORT" != 0 ]; then
 JSON
   "$BIN_DIR/sing-box" check -c "$DATA_DIR/sing-box.json"
 
-  Q="sni=$HY2_SNI&alpn=h3&insecure=0"
+  Q="sni=$HY2_SNI&alpn=h3"
   if [ "$CERT_MODE" = selfsigned ]; then
-    # hex DER fingerprint, no colons (format used by mainstream hysteria2 clients)
+    # Skip CA-chain validation but authenticate the leaf certificate by its SHA-256 DER pin.
     PIN="$(openssl x509 -in "$CERT" -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')"
-    Q="$Q&pinSHA256=$PIN"
+    Q="$Q&insecure=1&pinSHA256=$PIN"
+  else
+    # Custom certificates retain normal system-CA validation; no pin is needed.
+    Q="$Q&insecure=0"
   fi
   [ "$HY2_OBFS" = 1 ] && Q="$Q&obfs=salamander&obfs-password=$OBFS_PW"
 

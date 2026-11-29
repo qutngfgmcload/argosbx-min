@@ -463,7 +463,8 @@ if [ -n "$DOMAIN" ]; then
   Q="sni=$DOMAIN&alpn=h3&insecure=0" # real cert: no pin (rotates on renewal)
   XH_TLS_Q="&security=tls&sni=$DOMAIN&fp=chrome"
 else
-  Q="sni=$SNI&alpn=h3&insecure=0&pinSHA256=$PIN"
+  # Skip CA-chain validation but require the client to authenticate the leaf certificate pin.
+  Q="sni=$SNI&alpn=h3&insecure=1&pinSHA256=$PIN"
   [ "$OBFS" = 1 ] && Q="$Q&obfs=salamander&obfs-password=$OBFS_PW"
   XH_TLS_Q=""
 fi

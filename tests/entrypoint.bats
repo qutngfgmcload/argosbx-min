@@ -134,7 +134,32 @@ SH
   [ -s "$DATA_DIR/sing-box.json" ]
   [ ! -e "$DATA_DIR/xray.json" ]
   python3 -m json.tool "$DATA_DIR/sing-box.json" >/dev/null
-  grep -q '^hysteria2://' "$DATA_DIR/links.txt"
+  link="$(grep '^hysteria2://' "$DATA_DIR/links.txt")"
+  pin="$(openssl x509 -in "$DATA_DIR/cert.pem" -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')"
+  [[ "$link" == *"insecure=1&pinSHA256=$pin"* ]]
+  ! grep -Fq 'insecure=0' "$DATA_DIR/links.txt"
+}
+
+@test "custom HY2 certificate link retains normal TLS verification without a pin" {
+  server_name=hy2.example.test
+  mkdir -p "$DATA_DIR"
+  openssl req -x509 -newkey rsa:2048 -nodes -keyout "$TEST_TMP/ca.key" -out "$TEST_TMP/ca.pem" \
+    -subj "/CN=HY2 Test CA" -days 2 >/dev/null 2>&1
+  openssl req -newkey rsa:2048 -nodes -keyout "$DATA_DIR/key.pem" -out "$TEST_TMP/server.csr" \
+    -subj "/CN=$server_name" >/dev/null 2>&1
+  printf 'subjectAltName=DNS:%s\nextendedKeyUsage=serverAuth\n' "$server_name" > "$TEST_TMP/server.ext"
+  openssl x509 -req -in "$TEST_TMP/server.csr" -CA "$TEST_TMP/ca.pem" -CAkey "$TEST_TMP/ca.key" \
+    -CAcreateserial -out "$DATA_DIR/cert.pem" -days 2 -sha256 -extfile "$TEST_TMP/server.ext" >/dev/null 2>&1
+  openssl verify -CAfile "$TEST_TMP/ca.pem" "$DATA_DIR/cert.pem" >/dev/null
+
+  run env DATA_DIR="$DATA_DIR" BIN_DIR="$BIN_DIR" ARGOSBX_LIB_DIR="$ARGOSBX_LIB_DIR" \
+    HY2_PORT=443 HY2_SNI="$server_name" REALITY_PORT=0 ARGO=0 SERVER_HOST=198.51.100.10 GENERATE_ONLY=1 \
+    HY2_PASSWORD=hy2-test-password-123 HY2_OBFS_PASSWORD=obfs-test-password-123 \
+    bash "$REPO_ROOT/entrypoint.sh"
+  [ "$status" -eq 0 ]
+  link="$(grep '^hysteria2://' "$DATA_DIR/links.txt")"
+  [[ "$link" == *"insecure=0"* ]]
+  [[ "$link" != *"pinSHA256="* ]]
 }
 
 @test "generate-only preserves fixed-tunnel and HTTPS-proxy Argo XHTTP links" {

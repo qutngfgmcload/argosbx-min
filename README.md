@@ -2,7 +2,7 @@
 
 由 [yonggekkk/argosbx](https://github.com/yonggekkk/argosbx) 精简改造而来（GPL-3.0，见 LICENSE）。只保留三个核心能力：
 
-- **Hysteria2**（sing-box，UDP）——自签 ECDSA 证书 + `pinSHA256` 证书锁定 + salamander 混淆，也支持挂载真实证书
+- **Hysteria2**（sing-box，UDP）——自签 ECDSA 证书使用 `insecure=1` + `pinSHA256` 指纹校验 + salamander 混淆；也支持真实证书的正常 CA 校验
 - **VLESS-Reality**（Xray，TCP）——免域名、防探测；直连默认启用 VLESS Encryption（ML-KEM-768 + X25519）和 Vision flow
 - **Cloudflare Argo 隧道**（cloudflared + VLESS Encryption + XHTTP）——无公网 IP / NAT 环境也能用，临时隧道零配置
 
@@ -55,7 +55,7 @@ Reality 直连链接不再使用 `encryption=none`：服务端入站和 `links.t
 
 ## 使用真实域名证书（可选）
 
-默认 HY2 用容器内生成的自签证书 + 证书锁定（链接里带 `pinSHA256`，客户端 `insecure=0`）。
+默认 HY2 使用容器内生成的自签证书；分享链接同时带 `insecure=1` 和该证书的 `pinSHA256`。Hysteria 官方客户端会在跳过 CA 链验证时单独核对证书指纹，指纹不匹配会拒绝连接；第三方客户端可能忽略 URI 中的 pin，请使用明确支持 `pinSHA256` 校验的客户端（参见[官方 TLS 说明](https://v2.hysteria.network/docs/getting-started/Client/)和[URI 参数定义](https://v2.hysteria.network/docs/developers/URI-Scheme/)）。
 如需真实证书（例如域名已解析到本机），把 `cert.pem` / `key.pem` 挂进 `/data`：
 
 ```yaml
@@ -64,7 +64,7 @@ Reality 直连链接不再使用 `encryption=none`：服务端入站和 `links.t
       - ./certs/key.pem:/data/key.pem:ro
 ```
 
-只要 `/data/cert.selfsigned` 标记文件不存在，容器就按"自定义证书"模式使用它们（链接不再带 pin）。
+只要 `/data/cert.selfsigned` 标记文件不存在，容器就按"自定义证书"模式使用它们（链接为 `insecure=0` 且不带 pin，客户端照常验证证书信任链）。
 
 ## 没有公网 IP / 公网 IP 访问不了
 
@@ -123,7 +123,7 @@ docker run --rm --entrypoint /opt/bin/xray ghcr.io/qutngfgmcload/argosbx-min:lat
 #    ARGO_ENC_KEY=<vlessenc 的 encryption (.0rtt.) 值>
 ```
 
-  要保留 Reality 直连时，还需注入 `REALITY_UUID`、`REALITY_PRIVATE_KEY`（`xray x25519` 的 Private key）、`REALITY_SID`，以及单独生成的一对 `REALITY_DEC_KEY` / `REALITY_ENC_KEY`。HY2 的自签证书含 pinSHA256，无持久卷时 pin 每次重启会变，建议 HY2 只在能持久化 `/data` 的环境使用，或挂载真实证书文件。
+  要保留 Reality 直连时，还需注入 `REALITY_UUID`、`REALITY_PRIVATE_KEY`（`xray x25519` 的 Private key）、`REALITY_SID`，以及单独生成的一对 `REALITY_DEC_KEY` / `REALITY_ENC_KEY`。HY2 自签证书链接使用 `insecure=1` + `pinSHA256`；无持久卷时证书和 pin 每次重启会变，建议 HY2 只在能持久化 `/data` 的环境使用，或挂载真实证书文件。
   密钥出现在平台环境变量里，注意控制面板访问权限。
 
   `REALITY_DEC_KEY` / `REALITY_ENC_KEY` 与 `ARGO_DEC_KEY` / `ARGO_ENC_KEY` 各自使用一组 `xray vlessenc` 输出；不要在两种入口间复用或交叉配对。取 X25519 组的 `decryption`（服务端 `.600s.`）和 `encryption`（客户端 `.0rtt.`）值，格式以 `mlkem768x25519plus.native`、`xorpub` 或 `random` 开头。
@@ -162,7 +162,7 @@ REALITY_PORT: "0"  ARGO: "0"  HY2_NAT: "0"   # TAILSCALE 与 HY2_NAT 互斥
 ## 安全设计
 
 - 二进制：官方 Release + 固定版本 + SHA256 校验（构建时验证，失败即中止）；CI 中第三方 Action 固定到提交 SHA。
-- HY2：本机生成的 ECDSA P-256 证书，链接带 `insecure=0` 与 `pinSHA256`（hex 指纹）；默认开启混淆；密码全部随机生成。
+- HY2：本机生成的 ECDSA P-256 证书，链接带 `insecure=1` 与 `pinSHA256`（hex 指纹）；官方 Hysteria 客户端会核对 pin，但第三方客户端可能忽略该参数；默认开启混淆，密码全部随机生成。
 - 出站屏蔽内网、回环、链路本地、CGNAT 地址（Xray `finalRules` + sing-box 路由双重拦截），防止被用来访问宿主机或云元数据。
 - 容器：非 root（uid 10001）、只读根文件系统、`cap_drop: ALL`、`no-new-privileges`；密钥目录权限 700，文件 600。
 - 日志里没有密钥；Argo 令牌只通过环境变量传给 cloudflared，Xray 和 sing-box 拿不到。使用的协议和传输均未被 Xray 标记为弃用，启动日志无弃用告警。
@@ -188,7 +188,7 @@ REALITY_PORT: "0"  ARGO: "0"  HY2_NAT: "0"   # TAILSCALE 与 HY2_NAT 互斥
 
 | 通道 | 进程 | 端口 | 说明 |
 |---|---|---|---|
-| Hysteria2 | sing-box | UDP `$PORT`（默认 443） | 自签证书 + pinSHA256 + salamander 混淆 |
+| Hysteria2 | sing-box | UDP `$PORT`（默认 443） | 自签证书 + `insecure=1` / `pinSHA256` 指纹校验 + salamander 混淆 |
 | VLESS-XHTTP + Encryption | xray | TCP `$XH_PORT`（默认 8443） | **security=none，加密由 VLESS Encryption（后量子）承担**；见下方说明 |
 | Argo 固定隧道（可选） | cloudflared | 无入站 | 复用同一 xray 的第二入站；需 `ARGO=1 ARGO_TOKEN=... ARGO_DOMAIN=...` |
 
@@ -202,7 +202,7 @@ DOMAIN=hy2.example.com bash vps-install.sh            # HTTP-01 签发（需 TCP
 CF_TOKEN=你的CF令牌 DOMAIN=hy2.example.com bash vps-install.sh   # DNS-01 签发（不依赖 80）
 ```
 
-- **DOMAIN 模式**：A 记录必须指向 VPS 且**仅 DNS（灰云）**；证书 60 天自动续期并重启服务；HY2 链接不再带 pin（防续期失效）、直连 XHTTP 链接带真 TLS。混淆与真证书互斥（obfs 会把证书一起盖掉），二选一
+- **DOMAIN 模式**：A 记录必须指向 VPS 且**仅 DNS（灰云）**；证书 60 天自动续期并重启服务；HY2 链接使用 `insecure=0` 做正常 CA 校验、不带 pin（避免证书续期后 pin 失效），直连 XHTTP 链接带真 TLS。混淆与真证书互斥（obfs 会把证书一起盖掉），二选一
 - 三内核与容器同版本同 SHA256 固定；密钥持久化在 `/opt/argosbx/data`，重跑不变；二进制与配置保持 root 所有，服务账户只读运行文件。systemd 服务以非 root 账户运行并启用加固、崩溃自动重启（启用 Argo 时额外运行 cloudflared 服务）
 - 分享链接只写入权限为 0600 的 `data/links.txt`，安装日志不会打印含密钥的链接；防火墙提醒见脚本输出（HY2 是 **UDP**、XHTTP 是 TCP）
 - 固定隧道令牌保存在 root-only 凭据文件，由 systemd `LoadCredential` 在服务启动时提供；域名证书模式使用固定版本并验签的 acme.sh (3.1.6)，需安装 `git`
