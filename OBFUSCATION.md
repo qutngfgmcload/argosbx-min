@@ -146,9 +146,11 @@ Dockerfile 只把混淆版复制进镜像：`entrypoint.obf.sh`（→ `/usr/loca
 
 ## workflow 文件（需手动改）
 
-`.github/workflows/docker.yml` 在本分支的版本里触发路径应改为混淆版文件。
+`.github/workflows/docker.yml` 在本分支的版本里应改为校验混淆版文件。
 因 Muse 的 GitHub App 没有 workflows 权限，无法直接推送此文件，
-请在 GitHub 网页上手动编辑（分支 `obs_feat`）：把 `paths` 里的
-`entrypoint.sh` 改成 `entrypoint.obf.sh`，并加上 `scripts/vps-install.obf.sh`、
-`scripts/a-nat-relay.pl`、`scripts/svc-c-credential.sh`、
-`scripts/supervisor.obf.pl`、`docker-compose.yml`、`.dockerignore`。
+请在 GitHub 网页上手动编辑（分支 `obs_feat`），共 7 处：
+`entrypoint.sh` 出现 5 次，全部改成 `entrypoint.obf.sh`
+（`paths` 里 2 处，validate 步骤里 `bash -n` / `shellcheck` / `shfmt` 各 1 处）；
+另外 2 行 `perl -c` 分别改成 `perl -c scripts/a-nat-relay.pl` 和
+`perl -c scripts/supervisor.obf.pl`。`bats tests/entrypoint.bats` 那行不用动，
+测试文件本身测的是明文入口（原文件仍在仓库里）。
