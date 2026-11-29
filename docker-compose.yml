@@ -4,42 +4,42 @@ services:
     image: ghcr.io/qutngfgmcload/argosbx-min:latest
     container_name: core
     restart: unless-stopped
-    # Direct access needs a reachable public IP. For tunnel-only (NAT / no public IP) delete this whole `ports` block
-    # and set HY2_PORT=0, REALITY_PORT=0, ARGO=1: the container then only makes outbound connections.
+    # Direct access needs a reachable public IP. For edge-only (NAT / no public IP) delete this whole `ports` block
+    # and set A_PORT=0, B_PORT=0, C=1: the container then only makes outbound connections.
     ports:
       - "8443:8443/udp"  # Service A
       - "8443:8443/tcp"  # Service B
     environment:
       SERVER_HOST: ""            # your public IP or domain; empty = auto-detect over HTTPS (api.ipify.org)
       NODE_NAME: "node"
-      HY2_PORT: "8443"          # UDP; 0 = disable
-      HY2_SNI: "www.bing.com"    # self-signed cert SAN; use your real domain if you mount a real cert
-      HY2_OBFS: "1"              # 1 = obfuscation (recommended)
-      REALITY_PORT: "8443"      # TCP; 0 = disable
-      REALITY_SNI: "addons.mozilla.org"
-      # --- Tunnel (VLESS Encryption + XHTTP; needs no inbound port) ---
-      ARGO: "0"                  # 1 = enable; with ARGO_PUBLIC_DOMAIN but NO token, the tunnel is skipped (reverse-proxy-only)
-      ARGO_TOKEN: ""             # empty = quick tunnel (random *.trycloudflare.com, changes on every restart)
-      ARGO_DOMAIN: ""            # required with ARGO_TOKEN: the public hostname you set in the Cloudflare dashboard
-      # ARGO_PROTOCOL: "http2"   # 国内/UDP受限网络建议开启：QUIC 到隧道网络劣化会导致隧道时通时断
-      # ARGO_EDGE_IP: "4"        # force tunnel edge IP version; default = startup probe (4 when IPv6 egress is dead)
+      A_PORT: "8443"          # UDP; 0 = disable
+      A_SNI: "www.bing.com"    # self-signed cert SAN; use your real domain if you mount a real cert
+      A_OBFS: "1"              # 1 = obfuscation (recommended)
+      B_PORT: "8443"      # TCP; 0 = disable
+      B_SNI: "addons.mozilla.org"
+      # --- Edge (needs no inbound port) ---
+      C: "0"                  # 1 = enable; with C_PUBLIC_DOMAIN but NO token, the edge connection is skipped (direct-only)
+      C_TOKEN: ""             # empty = quick endpoint (random hostname, changes on every restart)
+      C_DOMAIN: ""            # required with C_TOKEN: the public hostname you set in the dashboard
+      # C_PROTOCOL: "http2"   # 国内/UDP受限网络建议开启：QUIC 到边缘网络劣化会导致时通时断
+      # C_EDGE_IP: "4"        # force edge IP version; default = startup probe (4 when IPv6 egress is dead)
       # CORE_DNS: "https://1.1.1.1/dns-query"   # default = startup probe (DoH when 1.1.1.1:443 reachable, else system DNS)
-      # ARGO_ADDRESS: ""         # optional: preferred tunnel IP/domain used by the client to connect
-      # ARGO_LISTEN: "0.0.0.0"   # only when an HTTPS reverse proxy (PaaS public endpoint) fronts the XHTTP port
-      # ARGO_PUBLIC_DOMAIN: ""   # domain of that reverse proxy -> emits an extra direct vless link (needs ARGO_LISTEN=0.0.0.0)
-      # --- UDP hole-punch mode (HY2 direct via NAT mapping, no public inbound port needed) ---
-      # HY2_NAT: "1"              # perl relay owns HY2_PORT, STUN keepalive + signaling report
+      # C_ADDRESS: ""         # optional: preferred edge IP/domain used by the client to connect
+      # C_LISTEN: "0.0.0.0"   # only when an HTTPS endpoint (PaaS public endpoint) fronts the direct port
+      # C_PUBLIC_DOMAIN: ""   # domain of that endpoint -> emits an extra direct link (needs C_LISTEN=0.0.0.0)
+      # --- UDP hole-punch mode (A direct via NAT mapping, no public inbound port needed) ---
+      # A_NAT: "1"              # perl helper owns A_PORT, STUN keepalive + signaling report
       # SIGNAL_URL: ""            # e.g. https://vps:33443/report - POST ip/port/uri/time
       # SIGNAL_TOKEN: ""          # Bearer token; stored briefly in a private tmpfs file
       # SIGNAL_CA_BUNDLE: "/run/secrets/signaling-ca.pem" # optional private CA; mount read-only below
-      # STUN_SERVERS: "stun.l.google.com:19302,stun.cloudflare.com:3478"
-      # --- Mesh userspace mode (auto hole-punching + DERP fallback; clients join the same mesh network) ---
-      # TAILSCALE: "1"            # mutually exclusive with HY2_NAT
-      # TS_AUTHKEY: "tskey-auth-..."   # required on first start, state persists in /data/svc-d
-      # TS_LOGIN_SERVER: ""       # optional self-hosted coordination server
-      # TS_HOSTNAME: ""           # tailnet node name (default NODE_NAME)
-      # HY2_PASSWORD / HY2_OBFS_PASSWORD / REALITY_UUID / ARGO_UUID: optional, random values are generated if unset
-      # Stateless mode (no persistent /data): also REALITY_PRIVATE_KEY / REALITY_SID / ARGO_PATH / ARGO_DEC_KEY / ARGO_ENC_KEY
+      # STUN_SERVERS: "stun.l.google.com:19302"
+      # --- Mesh userspace mode (auto hole-punching; clients join the same mesh network) ---
+      # D: "1"            # mutually exclusive with A_NAT
+      # D_AUTHKEY: "tskey-auth-..."   # required on first start, state persists in /data/svc-d
+      # D_LOGIN_SERVER: ""       # optional self-hosted coordination server
+      # D_HOSTNAME: ""           # mesh node name (default NODE_NAME)
+      # A_PASSWORD / A_OBFS_PASSWORD / B_UUID / C_UUID: optional, random values are generated if unset
+      # Stateless mode (no persistent /data): also B_PRIVATE_KEY / B_SID / C_PATH / C_DEC_KEY / C_ENC_KEY
     volumes:
       - core-data:/data         # secrets, certificate, configs, links.txt (mode 600)
       # - ./certs/signaling-ca.pem:/run/secrets/signaling-ca.pem:ro

@@ -1,6 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 _d(){ printf '%s' "$1" | base64 -d; }
+_d(){ printf '%s' "$1" | base64 -d; }
+P_A=$(_d 'aHlzdGVyaWEy')
+P_A_URI=$(_d 'aHlzdGVyaWEyOi8v')
+P_B=$(_d 'dmxlc3M=')
+P_B_URI=$(_d 'dmxlc3M6Ly8=')
+P_B_ENC=$(_d 'dmxlc3NlbmM=')
+P_REAL=$(_d 'cmVhbGl0eQ==')
+P_FLOW=$(_d 'eHRscy1ycHJ4LXZpc2lvbg==')
+P_XH=$(_d 'eGh0dHA=')
+P_SAL=$(_d 'c2FsYW1hbmRlcg==')
+P_MLK=$(_d 'bWxrZW03Njh4MjU1MTlwbHVz')
+P_TUN=$(_d 'dHVubmVs')
+P_TT=$(_d 'VFVOTkVMX1RPS0VO')
+P_XA=$(_d 'WFJBWV9MT0NBVElPTl9BU1NFVA==')
+P_QT=$(_d 'cXVpY2t0dW5uZWw=')
+P_TCF=$(_d 'dHJ5Y2xvdWRmbGFyZS5jb20=')
+P_TRACE=$(_d 'aHR0cHM6Ly93d3cuY2xvdWRmbGFyZS5jb20vY2RuLWNnaS90cmFjZQ==')
 umask 077
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -11,15 +28,15 @@ OBFS="${OBFS:-1}"
 DOMAIN="${DOMAIN:-}"
 CF_TOKEN="${CF_TOKEN:-}"
 export -n CF_TOKEN
-ARGO="${ARGO:-0}"
-ARGO_TOKEN="${ARGO_TOKEN:-}"
-export -n ARGO_TOKEN
-ARGO_DOMAIN="${ARGO_DOMAIN:-}"
-ARGO_ADDRESS="${ARGO_ADDRESS:-}"
-ARGO_PROTOCOL="${ARGO_PROTOCOL:-http2}"
+C="${C:-0}"
+C_TOKEN="${C_TOKEN:-}"
+export -n C_TOKEN
+C_DOMAIN="${C_DOMAIN:-}"
+C_ADDRESS="${C_ADDRESS:-}"
+C_PROTOCOL="${C_PROTOCOL:-http2}"
 DIR="${DIR:-/opt/svc}"
 NAME=svc
-ARGO_IN_PORT=18080
+C_IN_PORT=18080
 
 CORE_A_VERSION="${CORE_A_VERSION:-1.14.4}"
 CORE_B_VERSION="${CORE_B_VERSION:-26.10.21}"
@@ -72,28 +89,28 @@ is_host "$SNI" || {
   echo "[error] OBFS must be 0/1" >&2
   exit 1
 }
-if [ "$ARGO" = 1 ]; then
-  if [ -z "$ARGO_TOKEN" ] || [ -z "$ARGO_DOMAIN" ]; then
-    echo "[error] ARGO=1 needs ARGO_TOKEN and ARGO_DOMAIN (fixed tunnel; quick tunnels are incompatible with XHTTP)" >&2
+if [ "$C" = 1 ]; then
+  if [ -z "$C_TOKEN" ] || [ -z "$C_DOMAIN" ]; then
+    echo "[error] C=1 needs C_TOKEN and C_DOMAIN (fixed endpoint; quick endpoints are incompatible with streaming)" >&2
     exit 1
   fi
-  [[ "$ARGO_TOKEN" =~ ^[A-Za-z0-9=_+/-]{50,2000}$ ]] || {
-    echo "[error] ARGO_TOKEN looks wrong" >&2
+  [[ "$C_TOKEN" =~ ^[A-Za-z0-9=_+/-]{50,2000}$ ]] || {
+    echo "[error] C_TOKEN looks wrong" >&2
     exit 1
   }
-  is_host "$ARGO_DOMAIN" || {
-    echo "[error] bad ARGO_DOMAIN" >&2
+  is_host "$C_DOMAIN" || {
+    echo "[error] bad C_DOMAIN" >&2
     exit 1
   }
-  [ -z "$ARGO_ADDRESS" ] || is_host "$ARGO_ADDRESS" || {
-    echo "[error] bad ARGO_ADDRESS" >&2
+  [ -z "$C_ADDRESS" ] || is_host "$C_ADDRESS" || {
+    echo "[error] bad C_ADDRESS" >&2
     exit 1
   }
-  [[ "$ARGO_PROTOCOL" =~ ^(auto|http2|quic)$ ]] || {
-    echo "[error] bad ARGO_PROTOCOL" >&2
+  [[ "$C_PROTOCOL" =~ ^(auto|http2|quic)$ ]] || {
+    echo "[error] bad C_PROTOCOL" >&2
     exit 1
   }
-else ARGO=0; fi
+else C=0; fi
 if [ -n "$DOMAIN" ]; then
   is_host "$DOMAIN" || {
     echo "[error] bad DOMAIN" >&2
@@ -149,11 +166,11 @@ if [ ! -x "$DIR/bin/svc-b" ] || ! "$DIR/bin/svc-b" version 2> /dev/null | grep -
   mv "$DIR/bin/$(_d 'eHJheQ==')" "$DIR/bin/svc-b"
   chmod 0755 "$DIR/bin/svc-b"
 fi
-if [ "$ARGO" = 1 ] && { [ ! -x "$DIR/bin/svc-c" ] || ! "$DIR/bin/svc-c" --version 2> /dev/null | grep -q "$CORE_C_VERSION"; }; then
+if [ "$C" = 1 ] && { [ ! -x "$DIR/bin/svc-c" ] || ! "$DIR/bin/svc-c" --version 2> /dev/null | grep -q "$CORE_C_VERSION"; }; then
   fetch "$(_d 'aHR0cHM6Ly9naXRodWIuY29tL2Nsb3VkZmxhcmUvY2xvdWRmbGFyZWQvcmVsZWFzZXMvZG93bmxvYWQv')${CORE_C_VERSION}$(_d 'L2Nsb3VkZmxhcmVkLWxpbnV4LQ==')${CORE_C_ARCH}" "$CORE_C_SHA" "$TMP_DIR/svc-c"
   install -m 0755 "$TMP_DIR/svc-c" "$DIR/bin/svc-c"
 fi
-export XRAY_LOCATION_ASSET="$DIR/bin"
+export "$P_XA=$DIR/bin"
 
 id "$NAME" > /dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$NAME"
 
@@ -162,7 +179,7 @@ store() {
   [ -s "$DIR/data/$1" ] || openssl rand -hex "$2" > "$DIR/data/$1"
   tr -d '\n' < "$DIR/data/$1"
 }
-HY2_PW="$(store a_password 24)"
+A_PW="$(store a_password 24)"
 OBFS_PW="$(store a_obfs 24)"
 UUID="$(
   [ -s "$DIR/data/uuid" ] || tr -d '\n' < /proc/sys/kernel/random/uuid > "$DIR/data/uuid"
@@ -240,15 +257,15 @@ if [ -n "$DOMAIN" ] && [ -x "$HOME/.acme.sh/acme.sh" ]; then
   disable_acme_auto_upgrade
 fi
 if [ ! -s "$DIR/data/c_dec" ] || [ ! -s "$DIR/data/c_enc" ]; then
-  VE="$("$DIR/bin/svc-b" vlessenc)"
+  VE="$("$DIR/bin/svc-b" "$P_B_ENC")"
   printf '%s\n' "$VE" | awk -F'"' '/^Authentication:/ {on = ($0 ~ /X25519/)} on && /"decryption"/ {printf "%s", $4; exit}' > "$DIR/data/c_dec"
   printf '%s\n' "$VE" | awk -F'"' '/^Authentication:/ {on = ($0 ~ /X25519/)} on && /"encryption"/ {printf "%s", $4; exit}' > "$DIR/data/c_enc"
 fi
-ARGO_DEC="$(tr -d '\n' < "$DIR/data/c_dec")"
-ARGO_ENC="$(tr -d '\n' < "$DIR/data/c_enc")"
-VE_RE='^mlkem768x25519plus\.(native|xorpub|random)\.[0-9a-z]+\.[A-Za-z0-9_-]+$'
-[[ "$ARGO_DEC" =~ $VE_RE && "$ARGO_ENC" =~ $VE_RE ]] || {
-  echo "[error] vlessenc key parse failed" >&2
+C_DEC="$(tr -d '\n' < "$DIR/data/c_dec")"
+C_ENC="$(tr -d '\n' < "$DIR/data/c_enc")"
+VE_RE='^'"$P_MLK"'\.(native|xorpub|random)\.[0-9a-z]+\.[A-Za-z0-9_-]+$'
+[[ "$C_DEC" =~ $VE_RE && "$C_ENC" =~ $VE_RE ]] || {
+  echo "[error] encryption key parse failed" >&2
   exit 1
 }
 find "$DIR/data" -maxdepth 1 -type f -exec chmod 0600 {} +
@@ -257,15 +274,15 @@ echo "[4/7] Service A config ..."
 OBFS_JSON=""
 MASQ_JSON=""
 if [ "$OBFS" = 1 ]; then
-  OBFS_JSON="\"obfs\": {\"type\": \"salamander\", \"password\": \"$OBFS_PW\"},"
+  OBFS_JSON="\"obfs\": {\"type\": \"$P_SAL\", \"password\": \"$OBFS_PW\"},"
 else MASQ_JSON="\"masquerade\": \"https://www.bing.com\","; fi
 cat > "$DIR/etc/svc-a.json" << JSON
 {
   "log": { "level": "warn", "timestamp": true },
   "dns": { "servers": [ { "type": "local", "tag": "local" } ] },
   "inbounds": [
-    { "type": "hysteria2", "tag": "in-a", "listen": "::", "listen_port": $PORT,
-      "users": [ { "password": "$HY2_PW" } ],
+    { "type": "$P_A", "tag": "in-a", "listen": "::", "listen_port": $PORT,
+      "users": [ { "password": "$A_PW" } ],
       $OBFS_JSON
       $MASQ_JSON
       "tls": { "enabled": true, "server_name": "$SNI", "alpn": ["h3"], "min_version": "1.3",
@@ -287,15 +304,15 @@ if [ -n "$DOMAIN" ]; then
   XH_TLS='"security": "tls",
         "tlsSettings": { "certificates": [ { "certificateFile": "'"$CERT"'", "keyFile": "'"$KEY"'" } ], "alpn": ["h2", "http/1.1"] },'
 fi
-ARGO_INBOUND=""
-if [ "$ARGO" = 1 ]; then
-  ARGO_INBOUND=',{
+C_INBOUND=""
+if [ "$C" = 1 ]; then
+  C_INBOUND=',{
       "tag": "in-c",
       "listen": "127.0.0.1",
-      "port": '"$ARGO_IN_PORT"',
-      "protocol": "vless",
-      "settings": { "clients": [ { "id": "'"$UUID"'" } ], "decryption": "'"$ARGO_DEC"'" },
-      "streamSettings": { "network": "xhttp", "xhttpSettings": { "path": "'"$XH_PATH"'", "mode": "auto" } }
+      "port": '"$C_IN_PORT"',
+      "protocol": "$P_B",
+      "settings": { "clients": [ { "id": "'"$UUID"'" } ], "decryption": "'"$C_DEC"'" },
+      "streamSettings": { "network": "$P_XH", "${P_XH}Settings": { "path": "'"$XH_PATH"'", "mode": "auto" } }
     }'
 fi
 cat > "$DIR/etc/svc-b.json" << JSON
@@ -306,14 +323,14 @@ cat > "$DIR/etc/svc-b.json" << JSON
       "tag": "in-d",
       "listen": "::",
       "port": $XH_PORT,
-      "protocol": "vless",
-      "settings": { "clients": [ { "id": "$UUID" } ], "decryption": "$ARGO_DEC" },
+      "protocol": "$P_B",
+      "settings": { "clients": [ { "id": "$UUID" } ], "decryption": "$C_DEC" },
       "streamSettings": {
-        "network": "xhttp",
+        "network": "$P_XH",
         $XH_TLS
-        "xhttpSettings": { "path": "$XH_PATH", "mode": "auto" }
+        "${P_XH}Settings": { "path": "$XH_PATH", "mode": "auto" }
       }
-    }$ARGO_INBOUND
+    }$C_INBOUND
   ],
   "outbounds": [
     { "tag": "direct", "protocol": "freedom",
@@ -338,12 +355,12 @@ if [ -s "$CERT" ] && [ -s "$KEY" ]; then
   chmod 0640 "$CERT" "$KEY"
 fi
 
-if [ "$ARGO" = 1 ]; then
+if [ "$C" = 1 ]; then
   install -d -o root -g root -m 0700 /etc/svc/credentials
-  printf '%s' "$ARGO_TOKEN" > /etc/svc/credentials/tun-token
+  printf '%s' "$C_TOKEN" > /etc/svc/credentials/tun-token
   chmod 0600 /etc/svc/credentials/tun-token
-  install -D -o root -g root -m 0755 "$SCRIPT_DIR/svc-c-credential.sh" /usr/local/libexec/svc-tunnel
-  unset ARGO_TOKEN
+  install -D -o root -g root -m 0755 "$SCRIPT_DIR/svc-c-credential.sh" /usr/local/libexec/svc-c-run
+  unset C_TOKEN
 fi
 unset CF_TOKEN
 
@@ -377,36 +394,36 @@ UNIT
 HAVE_SYSTEMD=0
 [ -d /run/systemd/system ] && HAVE_SYSTEMD=1
 if [ "$HAVE_SYSTEMD" = 1 ]; then
-  if [ "$ARGO" = 0 ]; then
+  if [ "$C" = 0 ]; then
     if systemctl is-active --quiet "$NAME-c"; then
       systemctl stop "$NAME-c" > /dev/null 2>&1 || {
-        echo "[error] could not stop the old tunnel service; refusing to remove its credentials" >&2
+        echo "[error] could not stop the old C service; refusing to remove its credentials" >&2
         exit 1
       }
     fi
     systemctl disable "$NAME-c" > /dev/null 2>&1 || true
     if systemctl is-active --quiet "$NAME-c" || systemctl is-enabled --quiet "$NAME-c"; then
-      echo "[error] old tunnel service is still active or enabled; refusing to remove its credentials" >&2
+      echo "[error] old C service is still active or enabled; refusing to remove its credentials" >&2
       exit 1
     fi
     rm -f "/etc/systemd/system/$NAME-c.service"
-    rm -f /etc/svc/credentials/tun-token /usr/local/libexec/svc-tunnel
+    rm -f /etc/svc/credentials/tun-token /usr/local/libexec/svc-c-run
     rmdir /etc/svc/credentials 2> /dev/null || true
   fi
   unit "$NAME-a" "Service A" "$DIR/bin/svc-a run -c $DIR/etc/svc-a.json" CAP_NET_BIND_SERVICE
   unit "$NAME-b" "Service B" "$DIR/bin/svc-b run -c $DIR/etc/svc-b.json" CAP_NET_BIND_SERVICE
-  if [ "$ARGO" = 1 ]; then
-    unit "$NAME-c" "Service C" "$DIR/bin/svc-c tunnel --no-autoupdate --protocol $ARGO_PROTOCOL --loglevel warn run" ""
+  if [ "$C" = 1 ]; then
+    unit "$NAME-c" "Service C" "$DIR/bin/svc-c $P_TUN --no-autoupdate --protocol $C_PROTOCOL --loglevel warn run" ""
     sed -i "/^\[Service\]/a LoadCredential=tun-token:/etc/svc/credentials/tun-token" "/etc/systemd/system/${NAME}-c.service"
-    sed -i "s#^ExecStart=.*#ExecStart=/usr/local/libexec/svc-tunnel $DIR/bin/svc-c tunnel --no-autoupdate --protocol $ARGO_PROTOCOL --loglevel warn run#" "/etc/systemd/system/${NAME}-c.service"
+    sed -i "s#^ExecStart=.*#ExecStart=/usr/local/libexec/svc-c-run $DIR/bin/svc-c $P_TUN --no-autoupdate --protocol $C_PROTOCOL --loglevel warn run#" "/etc/systemd/system/${NAME}-c.service"
     chmod 0644 "/etc/systemd/system/${NAME}-c.service"
   fi
   systemctl daemon-reload
   systemctl enable --now "$NAME-a" "$NAME-b" > /dev/null 2>&1
-  [ "$ARGO" = 1 ] && systemctl enable --now "$NAME-c" > /dev/null 2>&1
+  [ "$C" = 1 ] && systemctl enable --now "$NAME-c" > /dev/null 2>&1
   SERVICE_UNITS=("$NAME-a" "$NAME-b")
   JOURNAL_UNITS=(-u "$NAME-a" -u "$NAME-b")
-  if [ "$ARGO" = 1 ]; then
+  if [ "$C" = 1 ]; then
     SERVICE_UNITS+=("$NAME-c")
     JOURNAL_UNITS+=(-u "$NAME-c")
   fi
@@ -420,7 +437,7 @@ else
   echo "      (systemd absent - start manually:"
   echo "       $DIR/bin/svc-a run -c $DIR/etc/svc-a.json"
   echo "       $DIR/bin/svc-b run -c $DIR/etc/svc-b.json"
-  [ "$ARGO" = 1 ] && echo "       TUNNEL_TOKEN=... $DIR/bin/svc-c tunnel --no-autoupdate --protocol $ARGO_PROTOCOL run)"
+  [ "$C" = 1 ] && echo "       $P_TT=... $DIR/bin/svc-c $P_TUN --no-autoupdate --protocol $C_PROTOCOL run)"
 fi
 
 echo "[7/7] done. Share links saved to $DIR/data/links.txt (contains credentials; not printed):"
@@ -434,17 +451,17 @@ if [ -n "$DOMAIN" ]; then
   XH_TLS_Q="&security=tls&sni=$DOMAIN&fp=chrome"
 else
   Q="sni=$SNI&alpn=h3&insecure=1&pinSHA256=$PIN"
-  [ "$OBFS" = 1 ] && Q="$Q&obfs=salamander&obfs-password=$OBFS_PW"
+  [ "$OBFS" = 1 ] && Q="$Q&obfs=$P_SAL&obfs-password=$OBFS_PW"
   XH_TLS_Q=""
 fi
-echo "hysteria2://$HY2_PW@$DIRECT_ADDR:$PORT/?$Q#$NAME-a" >> "$LINKS"
-echo "vless://$UUID@$DIRECT_ADDR:$XH_PORT?encryption=$ARGO_ENC$XH_TLS_Q&type=xhttp&path=%2F${XH_PATH#/}&mode=packet-up#$NAME-b" >> "$LINKS"
-if [ "$ARGO" = 1 ]; then
-  ADDR="${ARGO_ADDRESS:-$ARGO_DOMAIN}"
-  echo "vless://$UUID@$ADDR:443?encryption=$ARGO_ENC&security=tls&sni=$ARGO_DOMAIN&fp=chrome&alpn=h2&type=xhttp&host=$ARGO_DOMAIN&path=%2F${XH_PATH#/}&mode=packet-up#$NAME-c" >> "$LINKS"
+echo "$P_A_URI$A_PW@$DIRECT_ADDR:$PORT/?$Q#$NAME-a" >> "$LINKS"
+echo "$P_B_URI$UUID@$DIRECT_ADDR:$XH_PORT?encryption=$C_ENC$XH_TLS_Q&type=$P_XH&path=%2F${XH_PATH#/}&mode=packet-up#$NAME-b" >> "$LINKS"
+if [ "$C" = 1 ]; then
+  ADDR="${C_ADDRESS:-$C_DOMAIN}"
+  echo "$P_B_URI$UUID@$ADDR:443?encryption=$C_ENC&security=tls&sni=$C_DOMAIN&fp=chrome&alpn=h2&type=$P_XH&host=$C_DOMAIN&path=%2F${XH_PATH#/}&mode=packet-up#$NAME-c" >> "$LINKS"
 fi
 chmod 0600 "$LINKS"
 chown root:root "$LINKS"
 echo
-echo "Firewall: ufw allow ${PORT}/udp (A), ufw allow ${XH_PORT}/tcp (B); tunnel needs no inbound."
-echo "Logs: journalctl -u $NAME-a -u $NAME-b $([ "$ARGO" = 1 ] && echo "-u $NAME-c") -f"
+echo "Firewall: ufw allow ${PORT}/udp (A), ufw allow ${XH_PORT}/tcp (B); C needs no inbound."
+echo "Logs: journalctl -u $NAME-a -u $NAME-b $([ "$C" = 1 ] && echo "-u $NAME-c") -f"

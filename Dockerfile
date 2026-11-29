@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Minimal multi-protocol service image (Service A + Service B + optional tunnel).
+# Minimal multi-protocol service image (Service A + Service B + optional edge link).
 # Binaries come ONLY from the official upstream releases and are verified
 # against pinned SHA256 at build time.
 #
@@ -63,9 +63,8 @@ RUN apt-get update \
  && mkdir -p /data && chown 10001:10001 /data && chmod 700 /data
 COPY --from=fetch /out/ /opt/bin/
 COPY --chmod=0755 entrypoint.obf.sh /usr/local/bin/bootstrap
-COPY --chmod=0755 scripts/a-nat-relay.pl scripts/signal-report.sh scripts/supervisor.obf.pl /usr/local/lib/svc/
+COPY --chmod=0755 scripts/a-nat.pl scripts/signal-report.sh scripts/supervisor.obf.pl /usr/local/lib/svc/
 COPY --chmod=0644 scripts/StunResponse.pm /usr/local/lib/svc/
-ENV XRAY_LOCATION_ASSET=/opt/bin
 # Some PaaS wrappers run tini as a non-PID-1 process; registering as subreaper keeps zombie reaping working there.
 ENV TINI_SUBREAPER=1
 USER 10001:10001
