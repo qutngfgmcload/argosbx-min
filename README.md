@@ -2,8 +2,8 @@
 
 由 [yonggekkk/argosbx](https://github.com/yonggekkk/argosbx) 精简改造而来（GPL-3.0，见 LICENSE）。只保留三个核心能力：
 
-- **Hysteria2**（sing-box，UDP）——自签 ECDSA 证书 + `pinSHA256` 证书锁定 + salamander 混淆，也支持挂载真实证书
-- **VLESS-Reality**（Xray，TCP）——免域名、防探测
+- **Hysteria2**（sing-box，UDP）——自签 ECDSA 证书使用 `insecure=1` + `pinSHA256` 指纹校验 + salamander 混淆；也支持真实证书的正常 CA 校验
+- **VLESS-Reality**（Xray，TCP）——免域名、防探测；直连默认启用 VLESS Encryption（ML-KEM-768 + X25519）和 Vision flow
 - **Cloudflare Argo 隧道**（cloudflared + VLESS Encryption + XHTTP）——无公网 IP / NAT 环境也能用，临时隧道零配置
 
 已移除：Socks5、TUIC、AnyTLS、NaiveProxy、Shadowsocks、WARP 出站、SAP 多账户部署等全部非核心功能。
@@ -13,8 +13,8 @@
 ## 快速开始
 
 ```bash
-git clone https://github.com/gretentgmsg/argosbx-min.git && cd argosbx-min
-docker compose up -d --build        # 或直接用 Actions 构建好的 ghcr.io/gretentgmsg/argosbx:latest
+git clone https://github.com/qutngfgmcload/argosbx-min.git && cd argosbx-min
+docker compose up -d --build        # 或直接用 Actions 构建好的 ghcr.io/qutngfgmcload/argosbx-min:latest
 docker exec proxy cat /data/links.txt   # 分享链接（含密钥，不会写进日志）
 ```
 
@@ -22,11 +22,11 @@ docker exec proxy cat /data/links.txt   # 分享链接（含密钥，不会写�
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `HY2_PORT` | `443` | Hysteria2 的 UDP 端口，`0` 关闭 |
+| `HY2_PORT` | `8443` | Hysteria2 的 UDP 端口，`0` 关闭 |
 | `HY2_SNI` | `www.bing.com` | 自签证书的 SAN；用真实证书时填你的域名 |
 | `HY2_OBFS` | `1` | `1` 启用 salamander 混淆；`0` 关闭并启用 `MASQ_URL` 伪装 |
 | `MASQ_URL` | `https://www.bing.com` | `HY2_OBFS=0` 时的伪装站点 |
-| `REALITY_PORT` | `443` | VLESS-Reality 的 TCP 端口，`0` 关闭 |
+| `REALITY_PORT` | `8443` | VLESS-Reality + VLESS Encryption 直连的 TCP 端口，`0` 关闭 |
 | `REALITY_SNI` | `addons.mozilla.org` | Reality 目标站，需支持 TLS 1.3 |
 | `ARGO` | `0` | `1` 启用 Argo 隧道 |
 | `ARGO_TOKEN` / `ARGO_DOMAIN` | 空 | 固定隧道：令牌 + 你在 Cloudflare 控制台配置的域名；两者都空则用临时隧道 |
@@ -36,7 +36,8 @@ docker exec proxy cat /data/links.txt   # 分享链接（含密钥，不会写�
 | `ARGO_ADDRESS` | 空 | 可选：客户端连接用的优选 Cloudflare IP/域名 |
 | `STUN_SERVERS` | Google/Cloudflare STUN | UDP 打洞模式的 STUN 服务器列表（逗号分隔 host[:port]） |
 | `HY2_NAT` | `0` | `1` = UDP 打洞模式：perl 中继独占 `HY2_PORT`，20 秒 STUN 保活并把公网映射上报信令服务器，客户端经 NAT 映射直连（无需公网入站端口） |
-| `SIGNAL_URL` / `SIGNAL_TOKEN` | 空 | 信令服务器上报地址与 Bearer 令牌（`HY2_NAT=1` 时使用；POST `{"ip","port","uri","time"}`，客户端从其 `/target` 拉最新节点） |
+| `SIGNAL_URL` / `SIGNAL_TOKEN` | 空 | HTTPS 信令服务器地址与 Bearer 令牌（`HY2_NAT=1` 时使用；POST `{"ip","port","uri","time"}`，客户端从其 `/target` 拉最新节点）。只接受 HTTPS，使用系统 CA 校验证书；配置令牌时必须同时提供 URL。 |
+| `SIGNAL_CA_BUNDLE` | 空 | 私有信令 CA 的 PEM bundle 路径；留空使用系统信任库。容器内令牌仅短暂保存在权限为 0600 的临时文件，不写入持久卷或 curl 命令参数，退出时删除。 |
 | `TAILSCALE` | `0` | `1` = Tailscale 用户态模式：自动打洞 + DERP 兜底，HY2 经容器稳定的 100.x 内网地址直连（见下文） |
 | `TS_AUTHKEY` | 空 | Tailscale Auth Key（首次启动必填；建议勾选 Reusable，节点身份随后持久化在 `/data/tailscale`，重启免 key） |
 | `TS_LOGIN_SERVER` | 空 | 可选：自建 Headscale 协调服务器地址 |
@@ -44,11 +45,17 @@ docker exec proxy cat /data/links.txt   # 分享链接（含密钥，不会写�
 | `SERVER_HOST` | 自动 | 公网 IP 或域名；留空会通过 HTTPS 请求 api.ipify.org |
 | `NODE_NAME` | `node` | 节点备注名 |
 | `HY2_PASSWORD` `HY2_OBFS_PASSWORD` `REALITY_UUID` `ARGO_UUID` | 随机 | 可选覆盖，首次启动自动生成并保存在 `/data/secrets` |
-| `REALITY_PRIVATE_KEY` `REALITY_SID` `ARGO_PATH` `ARGO_DEC_KEY` `ARGO_ENC_KEY` | 随机/自动 | 无状态模式的密钥注入，见下文「无状态部署」 |
+| `REALITY_DEC_KEY` / `REALITY_ENC_KEY` | 自动 | Reality 直连的 VLESS Encryption 密钥对；默认自动生成并分别保存在 `/data/secrets/reality_dec`、`reality_enc`；手动提供时必须成对且来自同一次 `xray vlessenc` |
+| `ARGO_DEC_KEY` / `ARGO_ENC_KEY` | 自动 | Argo XHTTP 专用的独立 VLESS Encryption 密钥对，默认自动生成并持久化；不要与 Reality 密钥交叉配对 |
+| `REALITY_PRIVATE_KEY` `REALITY_SID` `ARGO_PATH` | 随机/自动 | 无状态模式的密钥注入，见下文「无状态部署」 |
+
+Compose 默认同时发布 UDP/8443（HY2）和 TCP/8443（Reality），适用于只开放 2000 以上端口的平台；如果平台指定了其他端口，需要同步调整 Compose 端口映射与对应的 `HY2_PORT` / `REALITY_PORT`。
+
+Reality 直连链接不再使用 `encryption=none`：服务端入站和 `links.txt` 中的客户端链接默认都使用 VLESS Encryption + `xtls-rprx-vision` + Reality。客户端需使用支持 VLESS Encryption、Vision 和 Reality 的较新 Xray 内核；较旧客户端可能无法导入或连接该链接。
 
 ## 使用真实域名证书（可选）
 
-默认 HY2 用容器内生成的自签证书 + 证书锁定（链接里带 `pinSHA256`，客户端 `insecure=0`）。
+默认 HY2 使用容器内生成的自签证书；分享链接同时带 `insecure=1` 和该证书的 `pinSHA256`。Hysteria 官方客户端会在跳过 CA 链验证时单独核对证书指纹，指纹不匹配会拒绝连接；第三方客户端可能忽略 URI 中的 pin，请使用明确支持 `pinSHA256` 校验的客户端（参见[官方 TLS 说明](https://v2.hysteria.network/docs/getting-started/Client/)和[URI 参数定义](https://v2.hysteria.network/docs/developers/URI-Scheme/)）。
 如需真实证书（例如域名已解析到本机），把 `cert.pem` / `key.pem` 挂进 `/data`：
 
 ```yaml
@@ -57,7 +64,7 @@ docker exec proxy cat /data/links.txt   # 分享链接（含密钥，不会写�
       - ./certs/key.pem:/data/key.pem:ro
 ```
 
-只要 `/data/cert.selfsigned` 标记文件不存在，容器就按"自定义证书"模式使用它们（链接不再带 pin）。
+只要 `/data/cert.selfsigned` 标记文件不存在，容器就按"自定义证书"模式使用它们（链接为 `insecure=0` 且不带 pin，客户端照常验证证书信任链）。
 
 ## 没有公网 IP / 公网 IP 访问不了
 
@@ -86,6 +93,7 @@ Argo 路径使用 **VLESS Encryption + XHTTP**：
 - XHTTP 使用 `packet-up` 模式，兼容固定隧道这类常规 CDN 回源；路径为随机值，只有拿到链接的人能访问（`*.trycloudflare.com` 临时隧道的 Worker 路径除外，见上文）。
 - UDP 无法通过 Argo，所以 HY2 不能走隧道。
 - **客户端要求**：需要支持 VLESS Encryption 和 XHTTP 的较新 Xray 内核客户端，请以所用客户端的发布说明为准。
+- Argo XHTTP 使用独立于 Reality 直连的密钥对，互不复用。
 - **从旧版（VMess-WS）升级**：旧的 `vmess://` 链接会失效，重启容器后从 `links.txt` 取新的 `vless://` 链接重新导入；`/data/secrets` 里的 Argo UUID 和路径保持不变，只会新增 `argo_dec` / `argo_enc` 两个文件。
 
 ## 部署在容器 PaaS（Northflank 等，只有 public HTTP/HTTPS 端口）
@@ -106,19 +114,19 @@ ARGO_PUBLIC_DOMAIN=你的平台公网域名   # 例如 xxx.northflank.app
 
 ```bash
 # 1) 生成 vlessenc 密钥对（取 X25519 组两条值）：
-docker run --rm --entrypoint /opt/bin/xray ghcr.io/gretentgmsg/argosbx-min:latest vlessenc
+docker run --rm --entrypoint /opt/bin/xray ghcr.io/qutngfgmcload/argosbx-min:latest vlessenc
 # 2) 随机 UUID / 路径：uuidgen；openssl rand -hex 8
-# 3) Northflank 环境变量：
+# 3) Northflank 环境变量（Argo-only 示例）：
 #    ARGO_UUID=<uuid>
 #    ARGO_PATH=<16位hex，不带斜杠>
 #    ARGO_DEC_KEY=<vlessenc 的 decryption (.600s.) 值>
 #    ARGO_ENC_KEY=<vlessenc 的 encryption (.0rtt.) 值>
 ```
 
-  开启 Reality 时同理注入 `REALITY_UUID` / `REALITY_PRIVATE_KEY`（`xray x25519` 的 Private key）/ `REALITY_SID`。HY2 的自签证书含 pinSHA256，无持久卷时 pin 每次重启会变，建议 HY2 只在能持久化 `/data` 的环境使用，或挂载真实证书文件。
+  要保留 Reality 直连时，还需注入 `REALITY_UUID`、`REALITY_PRIVATE_KEY`（`xray x25519` 的 Private key）、`REALITY_SID`，以及单独生成的一对 `REALITY_DEC_KEY` / `REALITY_ENC_KEY`。HY2 自签证书链接使用 `insecure=1` + `pinSHA256`；无持久卷时证书和 pin 每次重启会变，建议 HY2 只在能持久化 `/data` 的环境使用，或挂载真实证书文件。
   密钥出现在平台环境变量里，注意控制面板访问权限。
 
-  ARGO_DEC_KEY，ARGO_ENC_KEY 有xray生成一对，.\xray.exe vlessenc，然后只取 X25519 那一组的两个值，两者必须来自同一次生成，成对使用。格式均为 mlkem768x25519plus.native/.../xorpub/random... 开头
+  `REALITY_DEC_KEY` / `REALITY_ENC_KEY` 与 `ARGO_DEC_KEY` / `ARGO_ENC_KEY` 各自使用一组 `xray vlessenc` 输出；不要在两种入口间复用或交叉配对。取 X25519 组的 `decryption`（服务端 `.600s.`）和 `encryption`（客户端 `.0rtt.`）值，格式以 `mlkem768x25519plus.native`、`xorpub` 或 `random` 开头。
 
 ## HY2 UDP 直连（NAT 打洞模式，无公网入站端口）
 
@@ -154,7 +162,7 @@ REALITY_PORT: "0"  ARGO: "0"  HY2_NAT: "0"   # TAILSCALE 与 HY2_NAT 互斥
 ## 安全设计
 
 - 二进制：官方 Release + 固定版本 + SHA256 校验（构建时验证，失败即中止）；CI 中第三方 Action 固定到提交 SHA。
-- HY2：本机生成的 ECDSA P-256 证书，链接带 `insecure=0` 与 `pinSHA256`（hex 指纹）；默认开启混淆；密码全部随机生成。
+- HY2：本机生成的 ECDSA P-256 证书，链接带 `insecure=1` 与 `pinSHA256`（hex 指纹）；官方 Hysteria 客户端会核对 pin，但第三方客户端可能忽略该参数；默认开启混淆，密码全部随机生成。
 - 出站屏蔽内网、回环、链路本地、CGNAT 地址（Xray `finalRules` + sing-box 路由双重拦截），防止被用来访问宿主机或云元数据。
 - 容器：非 root（uid 10001）、只读根文件系统、`cap_drop: ALL`、`no-new-privileges`；密钥目录权限 700，文件 600。
 - 日志里没有密钥；Argo 令牌只通过环境变量传给 cloudflared，Xray 和 sing-box 拿不到。使用的协议和传输均未被 Xray 标记为弃用，启动日志无弃用告警。
@@ -180,7 +188,7 @@ REALITY_PORT: "0"  ARGO: "0"  HY2_NAT: "0"   # TAILSCALE 与 HY2_NAT 互斥
 
 | 通道 | 进程 | 端口 | 说明 |
 |---|---|---|---|
-| Hysteria2 | sing-box | UDP `$PORT`（默认 443） | 自签证书 + pinSHA256 + salamander 混淆 |
+| Hysteria2 | sing-box | UDP `$PORT`（默认 443） | 自签证书 + `insecure=1` / `pinSHA256` 指纹校验 + salamander 混淆 |
 | VLESS-XHTTP + Encryption | xray | TCP `$XH_PORT`（默认 8443） | **security=none，加密由 VLESS Encryption（后量子）承担**；见下方说明 |
 | Argo 固定隧道（可选） | cloudflared | 无入站 | 复用同一 xray 的第二入站；需 `ARGO=1 ARGO_TOKEN=... ARGO_DOMAIN=...` |
 
@@ -194,9 +202,10 @@ DOMAIN=hy2.example.com bash vps-install.sh            # HTTP-01 签发（需 TCP
 CF_TOKEN=你的CF令牌 DOMAIN=hy2.example.com bash vps-install.sh   # DNS-01 签发（不依赖 80）
 ```
 
-- **DOMAIN 模式**：A 记录必须指向 VPS 且**仅 DNS（灰云）**；证书 60 天自动续期并重启服务；HY2 链接不再带 pin（防续期失效）、直连 XHTTP 链接带真 TLS。混淆与真证书互斥（obfs 会把证书一起盖掉），二选一
-- 三内核与容器同版本同 SHA256 固定；密钥持久化在 `/opt/argosbx/data`，重跑不变；三个 systemd 服务非 root 运行 + 加固 + 崩溃自启
-- 结束时直接打印三条分享链接（也存 `data/links.txt`）；防火墙提醒见脚本输出（HY2 是 **UDP**、XHTTP 是 TCP）
+- **DOMAIN 模式**：A 记录必须指向 VPS 且**仅 DNS（灰云）**；证书 60 天自动续期并重启服务；HY2 链接使用 `insecure=0` 做正常 CA 校验、不带 pin（避免证书续期后 pin 失效），直连 XHTTP 链接带真 TLS。混淆与真证书互斥（obfs 会把证书一起盖掉），二选一
+- 三内核与容器同版本同 SHA256 固定；密钥持久化在 `/opt/argosbx/data`，重跑不变；二进制与配置保持 root 所有，服务账户只读运行文件。systemd 服务以非 root 账户运行并启用加固、崩溃自动重启（启用 Argo 时额外运行 cloudflared 服务）
+- 分享链接只写入权限为 0600 的 `data/links.txt`，安装日志不会打印含密钥的链接；防火墙提醒见脚本输出（HY2 是 **UDP**、XHTTP 是 TCP）
+- 固定隧道令牌保存在 root-only 凭据文件，由 systemd `LoadCredential` 在服务启动时提供；域名证书模式使用固定版本并验签的 acme.sh (3.1.6)，需安装 `git`
 - **为什么直连 XHTTP 不套 TLS**：新版 Xray 已移除 `allowInsecure`，自签证书链接会坏；自签证书对裸 IP 的伪装价值有限，而 VLESS Encryption 本身就是带认证的端到端加密。走 Cloudflare 的 Argo 链接则由 CF 提供真实证书
 - 升级内核：`SB_VERSION=... XR_VERSION=... CF_VERSION=...`（配对应 `*_SHA256_*`）重跑脚本
 
@@ -212,5 +221,3 @@ CF_TOKEN=你的CF令牌 DOMAIN=hy2.example.com bash vps-install.sh   # DNS-01 �
 
 - [yonggekkk/argosbx](https://github.com/yonggekkk/argosbx) —— 原项目
 - [XTLS/Xray-core](https://github.com/XTLS/Xray-core) / [SagerNet/sing-box](https://github.com/SagerNet/sing-box) / [cloudflare/cloudflared](https://github.com/cloudflare/cloudflared)
-
-

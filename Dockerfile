@@ -50,12 +50,14 @@ RUN set -eux; \
 
 FROM debian:bookworm-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl openssl tini \
+ && apt-get install -y --no-install-recommends ca-certificates curl openssl perl-base tini \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin app \
  && mkdir -p /data && chown 10001:10001 /data && chmod 700 /data
 COPY --from=fetch /out/ /opt/bin/
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY --chmod=0755 scripts/hy2-nat-relay.pl scripts/signal-report.sh scripts/supervisor.pl /usr/local/lib/argosbx/
+COPY --chmod=0644 scripts/StunResponse.pm /usr/local/lib/argosbx/
 ENV XRAY_LOCATION_ASSET=/opt/bin
 # Some PaaS wrappers run tini as a non-PID-1 process; registering as subreaper keeps zombie reaping working there.
 ENV TINI_SUBREAPER=1
