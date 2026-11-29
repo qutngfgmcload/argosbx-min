@@ -57,10 +57,11 @@ RUN apt-get update \
 COPY --from=fetch /out/ /opt/bin/
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY --chmod=0755 scripts/hy2-nat-relay.pl scripts/signal-report.sh scripts/supervisor.pl /usr/local/lib/argosbx/
+COPY --chmod=0644 scripts/StunResponse.pm /usr/local/lib/argosbx/
 ENV XRAY_LOCATION_ASSET=/opt/bin
 # Some PaaS wrappers run tini as a non-PID-1 process; registering as subreaper keeps zombie reaping working there.
 ENV TINI_SUBREAPER=1
 USER 10001:10001
 VOLUME ["/data"]
-EXPOSE 443/tcp 443/udp
+EXPOSE 8443/tcp 8443/udp
 ENTRYPOINT ["/usr/bin/tini","--","/usr/local/bin/entrypoint.sh"]

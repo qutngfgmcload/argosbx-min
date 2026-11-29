@@ -22,11 +22,11 @@ docker exec proxy cat /data/links.txt   # 分享链接（含密钥，不会写�
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `HY2_PORT` | `443` | Hysteria2 的 UDP 端口，`0` 关闭 |
+| `HY2_PORT` | `8443` | Hysteria2 的 UDP 端口，`0` 关闭 |
 | `HY2_SNI` | `www.bing.com` | 自签证书的 SAN；用真实证书时填你的域名 |
 | `HY2_OBFS` | `1` | `1` 启用 salamander 混淆；`0` 关闭并启用 `MASQ_URL` 伪装 |
 | `MASQ_URL` | `https://www.bing.com` | `HY2_OBFS=0` 时的伪装站点 |
-| `REALITY_PORT` | `443` | VLESS-Reality 的 TCP 端口，`0` 关闭 |
+| `REALITY_PORT` | `8443` | VLESS-Reality 的 TCP 端口，`0` 关闭 |
 | `REALITY_SNI` | `addons.mozilla.org` | Reality 目标站，需支持 TLS 1.3 |
 | `ARGO` | `0` | `1` 启用 Argo 隧道 |
 | `ARGO_TOKEN` / `ARGO_DOMAIN` | 空 | 固定隧道：令牌 + 你在 Cloudflare 控制台配置的域名；两者都空则用临时隧道 |
@@ -46,6 +46,8 @@ docker exec proxy cat /data/links.txt   # 分享链接（含密钥，不会写�
 | `NODE_NAME` | `node` | 节点备注名 |
 | `HY2_PASSWORD` `HY2_OBFS_PASSWORD` `REALITY_UUID` `ARGO_UUID` | 随机 | 可选覆盖，首次启动自动生成并保存在 `/data/secrets` |
 | `REALITY_PRIVATE_KEY` `REALITY_SID` `ARGO_PATH` `ARGO_DEC_KEY` `ARGO_ENC_KEY` | 随机/自动 | 无状态模式的密钥注入，见下文「无状态部署」 |
+
+Compose 默认同时发布 UDP/8443（HY2）和 TCP/8443（Reality），适用于只开放 2000 以上端口的平台；如果平台指定了其他端口，需要同步调整 Compose 端口映射与对应的 `HY2_PORT` / `REALITY_PORT`。
 
 ## 使用真实域名证书（可选）
 
@@ -214,4 +216,3 @@ CF_TOKEN=你的CF令牌 DOMAIN=hy2.example.com bash vps-install.sh   # DNS-01 �
 
 - [yonggekkk/argosbx](https://github.com/yonggekkk/argosbx) —— 原项目
 - [XTLS/Xray-core](https://github.com/XTLS/Xray-core) / [SagerNet/sing-box](https://github.com/SagerNet/sing-box) / [cloudflare/cloudflared](https://github.com/cloudflare/cloudflared)
-

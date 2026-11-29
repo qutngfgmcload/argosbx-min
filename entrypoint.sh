@@ -13,11 +13,11 @@ NAT_RELAY_SCRIPT="${NAT_RELAY_SCRIPT:-$ARGOSBX_LIB_DIR/hy2-nat-relay.pl}"
 SIGNAL_REPORT_SCRIPT="${SIGNAL_REPORT_SCRIPT:-$ARGOSBX_LIB_DIR/signal-report.sh}"
 SUPERVISOR_SCRIPT="${SUPERVISOR_SCRIPT:-$ARGOSBX_LIB_DIR/supervisor.pl}"
 
-HY2_PORT="${HY2_PORT:-443}"        # UDP; 0 = disable Hysteria2
+HY2_PORT="${HY2_PORT:-8443}"       # UDP; 0 = disable Hysteria2
 HY2_SNI="${HY2_SNI:-www.bing.com}" # SNI/SAN of the cert (use your real domain if you mount a real cert)
 HY2_OBFS="${HY2_OBFS:-1}"          # 1 = salamander obfuscation, 0 = off (then masquerade is used)
 MASQ_URL="${MASQ_URL:-https://www.bing.com}"
-REALITY_PORT="${REALITY_PORT:-443}" # TCP; 0 = disable Reality
+REALITY_PORT="${REALITY_PORT:-8443}" # TCP; 0 = disable Reality
 REALITY_SNI="${REALITY_SNI:-addons.mozilla.org}"
 ARGO="${ARGO:-0}"                            # 1 = enable Cloudflare Argo tunnel (works without a reachable public IP)
 ARGO_PORT="${ARGO_PORT:-18080}"              # local-only (127.0.0.1) VLESS-XHTTP port that cloudflared forwards to

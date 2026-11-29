@@ -7,15 +7,15 @@ services:
     # Direct access needs a reachable public IP. For Argo-only (NAT / no public IP) delete this whole `ports` block
     # and set HY2_PORT=0, REALITY_PORT=0, ARGO=1: the container then only makes outbound connections.
     ports:
-      - "443:443/udp"    # Hysteria2
-      - "443:443/tcp"    # VLESS-Reality
+      - "8443:8443/udp"  # Hysteria2
+      - "8443:8443/tcp"  # VLESS-Reality
     environment:
       SERVER_HOST: ""            # your public IP or domain; empty = auto-detect over HTTPS (api.ipify.org)
       NODE_NAME: "node"
-      HY2_PORT: "443"            # 0 = disable
+      HY2_PORT: "8443"          # UDP; 0 = disable
       HY2_SNI: "www.bing.com"    # self-signed cert SAN; use your real domain if you mount a real cert
       HY2_OBFS: "1"              # 1 = salamander obfuscation (recommended)
-      REALITY_PORT: "443"        # 0 = disable
+      REALITY_PORT: "8443"      # TCP; 0 = disable
       REALITY_SNI: "addons.mozilla.org"
       # --- Cloudflare Argo tunnel (VLESS Encryption + XHTTP behind cloudflared; needs no inbound port) ---
       ARGO: "0"                  # 1 = enable; with ARGO_PUBLIC_DOMAIN but NO token, cloudflared is skipped (reverse-proxy-only)
@@ -49,7 +49,7 @@ services:
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
     sysctls:
-      net.ipv4.ip_unprivileged_port_start: 0   # lets the non-root user bind 443 without any capability
+      net.ipv4.ip_unprivileged_port_start: 0   # keeps optional custom ports below 1024 usable without capabilities
     pids_limit: 256
     logging:
       driver: json-file

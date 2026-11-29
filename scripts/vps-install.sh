@@ -404,6 +404,22 @@ UNIT
 HAVE_SYSTEMD=0
 [ -d /run/systemd/system ] && HAVE_SYSTEMD=1
 if [ "$HAVE_SYSTEMD" = 1 ]; then
+  if [ "$ARGO" = 0 ]; then
+    if systemctl is-active --quiet "$NAME-argo"; then
+      systemctl stop "$NAME-argo" > /dev/null 2>&1 || {
+        echo "[error] could not stop the old Argo service; refusing to remove its credentials" >&2
+        exit 1
+      }
+    fi
+    systemctl disable "$NAME-argo" > /dev/null 2>&1 || true
+    if systemctl is-active --quiet "$NAME-argo" || systemctl is-enabled --quiet "$NAME-argo"; then
+      echo "[error] old Argo service is still active or enabled; refusing to remove its credentials" >&2
+      exit 1
+    fi
+    rm -f "/etc/systemd/system/$NAME-argo.service"
+    rm -f /etc/argosbx/credentials/argo-token /usr/local/libexec/argosbx-cloudflared
+    rmdir /etc/argosbx/credentials 2> /dev/null || true
+  fi
   unit "$NAME-hy2" "Hysteria2" "$DIR/bin/sing-box run -c $DIR/etc/sing-box.json" CAP_NET_BIND_SERVICE
   unit "$NAME-xh" "VLESS-XHTTP" "$DIR/bin/xray run -c $DIR/etc/xray.json" CAP_NET_BIND_SERVICE
   if [ "$ARGO" = 1 ]; then

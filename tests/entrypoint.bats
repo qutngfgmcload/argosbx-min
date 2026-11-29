@@ -123,6 +123,70 @@ SH
   grep -q '^hysteria2://' "$DATA_DIR/links.txt"
 }
 
+@test "generate-only preserves fixed-tunnel and HTTPS-proxy Argo XHTTP links" {
+  dec_key="mlkem768x25519plus.native.600s.serversecret"
+  enc_key="mlkem768x25519plus.native.0rtt.clientpublic"
+  token="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  run env DATA_DIR="$DATA_DIR" BIN_DIR="$BIN_DIR" ARGOSBX_LIB_DIR="$ARGOSBX_LIB_DIR" \
+    HY2_PORT=0 REALITY_PORT=0 ARGO=1 ARGO_TOKEN="$token" ARGO_DOMAIN=tunnel.example.com \
+    ARGO_PUBLIC_DOMAIN=proxy.example.com ARGO_LISTEN=0.0.0.0 \
+    ARGO_DEC_KEY="$dec_key" ARGO_ENC_KEY="$enc_key" GENERATE_ONLY=1 \
+    bash "$REPO_ROOT/entrypoint.sh"
+  [ "$status" -eq 0 ]
+  [ ! -e "$DATA_DIR/sing-box.json" ]
+  python3 -m json.tool "$DATA_DIR/xray.json" >/dev/null
+  grep -Fq '"network": "xhttp"' "$DATA_DIR/xray.json"
+  grep -Fq '@tunnel.example.com:443?' "$DATA_DIR/links.txt"
+  grep -Fq '@proxy.example.com:443?' "$DATA_DIR/links.txt"
+}
+
+@test "default HY2 UDP and Reality TCP ports are both 8443" {
+  key="$(printf 'A%.0s' {1..43})"
+  run env DATA_DIR="$DATA_DIR" BIN_DIR="$BIN_DIR" ARGOSBX_LIB_DIR="$ARGOSBX_LIB_DIR" \
+    SERVER_HOST=198.51.100.10 XRAY_DNS=localhost GENERATE_ONLY=1 \
+    HY2_PASSWORD=hy2-test-password-123 HY2_OBFS_PASSWORD=obfs-test-password-123 \
+    REALITY_PRIVATE_KEY="$key" REALITY_SID=abcdef12 \
+    bash "$REPO_ROOT/entrypoint.sh"
+  [ "$status" -eq 0 ]
+  grep -q '"listen_port": 8443' "$DATA_DIR/sing-box.json"
+  grep -q '"port": 8443' "$DATA_DIR/xray.json"
+  grep -Fq '198.51.100.10:8443/?' "$DATA_DIR/links.txt"
+  grep -Fq '198.51.100.10:8443?' "$DATA_DIR/links.txt"
+  grep -Fq '8443:8443/udp' "$REPO_ROOT/docker-compose.yml"
+  grep -Fq '8443:8443/tcp' "$REPO_ROOT/docker-compose.yml"
+  grep -Fq 'EXPOSE 8443/tcp 8443/udp' "$REPO_ROOT/Dockerfile"
+}
+
+@test "STUN IPv4 mapped-address parsing returns the correct IP and port" {
+  run perl -I"$REPO_ROOT/scripts" -MStunResponse=stun_parse -e '
+    use strict;
+    use warnings;
+    sub response {
+      my ($type, $ip, $port, $xor) = @_;
+      my $address = unpack("N", pack("C4", split(/\./, $ip)));
+      my $value = pack("CCnN", 0, 1, $port ^ ($xor ? 0x2112 : 0), $address ^ ($xor ? 0x2112A442 : 0));
+      my $attribute = pack("nn", $type, length($value)) . $value;
+      return pack("nnNa12", 0x0101, length($attribute), 0x2112A442, "abcdefghijkl") . $attribute;
+    }
+    for my $case ([0x0020, 1], [0x0001, 0]) {
+      my ($type, $xor) = @$case;
+      my $actual = stun_parse(response($type, "203.0.113.7", 45678, $xor));
+      die "unexpected STUN mapping: " . (defined($actual) ? $actual : "undef")
+        unless defined($actual) && $actual eq "203.0.113.7:45678";
+    }
+    my $valid = response(0x0020, "203.0.113.7", 45678, 1);
+    my $wrong_type = $valid;
+    substr($wrong_type, 0, 2) = pack("n", 0x0001);
+    die "accepted a non-success response" if defined(stun_parse($wrong_type));
+    my $bad_length = $valid;
+    substr($bad_length, 2, 2) = pack("n", 0xffff);
+    die "accepted a response with an invalid message length" if defined(stun_parse($bad_length));
+    my $truncated = substr($valid, 0, length($valid) - 1);
+    die "accepted a truncated response" if defined(stun_parse($truncated));
+  '
+  [ "$status" -eq 0 ]
+}
+
 @test "supervisor removes the temporary token file after a TERM shutdown" {
   token_file="$TEST_TMP/signal-token"
   printf '%s' 'abcdefgh1234' > "$token_file"

@@ -2,6 +2,9 @@
 use strict;
 use warnings;
 use Socket;
+use FindBin;
+use lib $FindBin::Bin;
+use StunResponse qw(stun_parse);
 
 $| = 1;
 
@@ -40,24 +43,6 @@ sub stun_servers {
 sub stun_send {
   my $pkt = "\x00\x01\x00\x00\x21\x12\xa4\x42\x11\x22\x33\x44\x55\x66\x77\x88\x99\xaa\xbb\xcc";
   for my $srv (stun_servers()) { send($main, $pkt, 0, sockaddr_in($srv->[1], $srv->[0])); }
-}
-sub stun_parse {
-  my ($b) = @_;
-  return undef unless defined $b && length($b) >= 20 && substr($b, 4, 4) eq "\x21\x12\xa4\x42";
-  my $pos = 20;
-  while ($pos + 4 <= length($b)) {
-    my ($t, $l) = unpack("nn", substr($b, $pos, 4));
-    last if $pos + 4 + $l > length($b);
-    if ($t == 0x0020 || $t == 0x0001) {
-      my $v = substr($b, $pos + 4, $l);
-      next unless length($v) >= 7;
-      my ($p, $i) = unpack("xnN", $v);
-      if ($t == 0x0020) { $p ^= 0x2112; $i ^= 0x2112A442; }
-      return inet_ntoa(pack("N", $i)) . ":" . $p;
-    }
-    $pos += 4 + (($l + 3) & ~3);
-  }
-  return undef;
 }
 sub write_link {
   my ($uri) = @_;
