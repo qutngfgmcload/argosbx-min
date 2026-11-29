@@ -1,7 +1,7 @@
 services:
   proxy:
-    build: .                       # or: image: ghcr.io/gretentgmsg/argosbx:latest  (built by .github/workflows/docker.yml)
-    image: hy2-reality-min
+    build: .                       # multi-arch image published by .github/workflows/docker.yml
+    image: ghcr.io/qutngfgmcload/argosbx-min:latest
     container_name: proxy
     restart: unless-stopped
     # Direct access needs a reachable public IP. For Argo-only (NAT / no public IP) delete this whole `ports` block
@@ -30,7 +30,8 @@ services:
       # --- UDP hole-punch mode (HY2 direct via NAT mapping, no public inbound port needed) ---
       # HY2_NAT: "1"              # perl relay owns HY2_PORT, STUN keepalive + signaling report
       # SIGNAL_URL: ""            # e.g. https://vps:33443/report - POST ip/port/uri/time
-      # SIGNAL_TOKEN: ""          # Bearer token of that signaling API
+      # SIGNAL_TOKEN: ""          # Bearer token; stored briefly in a private tmpfs file
+      # SIGNAL_CA_BUNDLE: "/run/secrets/signaling-ca.pem" # optional private CA; mount read-only below
       # STUN_SERVERS: "stun.l.google.com:19302,stun.cloudflare.com:3478"
       # --- Tailscale userspace mode (auto hole-punching + DERP fallback; clients join the same tailnet) ---
       # TAILSCALE: "1"            # mutually exclusive with HY2_NAT
@@ -41,6 +42,7 @@ services:
       # Stateless mode (no persistent /data): also REALITY_PRIVATE_KEY / REALITY_SID / ARGO_PATH / ARGO_DEC_KEY / ARGO_ENC_KEY
     volumes:
       - proxy-data:/data         # secrets, certificate, configs, links.txt (mode 600)
+      # - ./certs/signaling-ca.pem:/run/secrets/signaling-ca.pem:ro
     # --- hardening ---
     read_only: true
     tmpfs: ["/tmp"]

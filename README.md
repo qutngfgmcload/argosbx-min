@@ -13,8 +13,8 @@
 ## 快速开始
 
 ```bash
-git clone https://github.com/gretentgmsg/argosbx-min.git && cd argosbx-min
-docker compose up -d --build        # 或直接用 Actions 构建好的 ghcr.io/gretentgmsg/argosbx:latest
+git clone https://github.com/qutngfgmcload/argosbx-min.git && cd argosbx-min
+docker compose up -d --build        # 或直接用 Actions 构建好的 ghcr.io/qutngfgmcload/argosbx-min:latest
 docker exec proxy cat /data/links.txt   # 分享链接（含密钥，不会写进日志）
 ```
 
@@ -36,7 +36,8 @@ docker exec proxy cat /data/links.txt   # 分享链接（含密钥，不会写�
 | `ARGO_ADDRESS` | 空 | 可选：客户端连接用的优选 Cloudflare IP/域名 |
 | `STUN_SERVERS` | Google/Cloudflare STUN | UDP 打洞模式的 STUN 服务器列表（逗号分隔 host[:port]） |
 | `HY2_NAT` | `0` | `1` = UDP 打洞模式：perl 中继独占 `HY2_PORT`，20 秒 STUN 保活并把公网映射上报信令服务器，客户端经 NAT 映射直连（无需公网入站端口） |
-| `SIGNAL_URL` / `SIGNAL_TOKEN` | 空 | 信令服务器上报地址与 Bearer 令牌（`HY2_NAT=1` 时使用；POST `{"ip","port","uri","time"}`，客户端从其 `/target` 拉最新节点） |
+| `SIGNAL_URL` / `SIGNAL_TOKEN` | 空 | HTTPS 信令服务器地址与 Bearer 令牌（`HY2_NAT=1` 时使用；POST `{"ip","port","uri","time"}`，客户端从其 `/target` 拉最新节点）。只接受 HTTPS，使用系统 CA 校验证书；配置令牌时必须同时提供 URL。 |
+| `SIGNAL_CA_BUNDLE` | 空 | 私有信令 CA 的 PEM bundle 路径；留空使用系统信任库。容器内令牌仅短暂保存在权限为 0600 的临时文件，不写入持久卷或 curl 命令参数，退出时删除。 |
 | `TAILSCALE` | `0` | `1` = Tailscale 用户态模式：自动打洞 + DERP 兜底，HY2 经容器稳定的 100.x 内网地址直连（见下文） |
 | `TS_AUTHKEY` | 空 | Tailscale Auth Key（首次启动必填；建议勾选 Reusable，节点身份随后持久化在 `/data/tailscale`，重启免 key） |
 | `TS_LOGIN_SERVER` | 空 | 可选：自建 Headscale 协调服务器地址 |
@@ -106,7 +107,7 @@ ARGO_PUBLIC_DOMAIN=你的平台公网域名   # 例如 xxx.northflank.app
 
 ```bash
 # 1) 生成 vlessenc 密钥对（取 X25519 组两条值）：
-docker run --rm --entrypoint /opt/bin/xray ghcr.io/gretentgmsg/argosbx-min:latest vlessenc
+docker run --rm --entrypoint /opt/bin/xray ghcr.io/qutngfgmcload/argosbx-min:latest vlessenc
 # 2) 随机 UUID / 路径：uuidgen；openssl rand -hex 8
 # 3) Northflank 环境变量：
 #    ARGO_UUID=<uuid>
@@ -195,8 +196,9 @@ CF_TOKEN=你的CF令牌 DOMAIN=hy2.example.com bash vps-install.sh   # DNS-01 �
 ```
 
 - **DOMAIN 模式**：A 记录必须指向 VPS 且**仅 DNS（灰云）**；证书 60 天自动续期并重启服务；HY2 链接不再带 pin（防续期失效）、直连 XHTTP 链接带真 TLS。混淆与真证书互斥（obfs 会把证书一起盖掉），二选一
-- 三内核与容器同版本同 SHA256 固定；密钥持久化在 `/opt/argosbx/data`，重跑不变；三个 systemd 服务非 root 运行 + 加固 + 崩溃自启
-- 结束时直接打印三条分享链接（也存 `data/links.txt`）；防火墙提醒见脚本输出（HY2 是 **UDP**、XHTTP 是 TCP）
+- 三内核与容器同版本同 SHA256 固定；密钥持久化在 `/opt/argosbx/data`，重跑不变；二进制与配置保持 root 所有，服务账户只读运行文件。systemd 服务以非 root 账户运行并启用加固、崩溃自动重启（启用 Argo 时额外运行 cloudflared 服务）
+- 分享链接只写入权限为 0600 的 `data/links.txt`，安装日志不会打印含密钥的链接；防火墙提醒见脚本输出（HY2 是 **UDP**、XHTTP 是 TCP）
+- 固定隧道令牌保存在 root-only 凭据文件，由 systemd `LoadCredential` 在服务启动时提供；域名证书模式使用固定版本并验签的 acme.sh (3.1.6)，需安装 `git`
 - **为什么直连 XHTTP 不套 TLS**：新版 Xray 已移除 `allowInsecure`，自签证书链接会坏；自签证书对裸 IP 的伪装价值有限，而 VLESS Encryption 本身就是带认证的端到端加密。走 Cloudflare 的 Argo 链接则由 CF 提供真实证书
 - 升级内核：`SB_VERSION=... XR_VERSION=... CF_VERSION=...`（配对应 `*_SHA256_*`）重跑脚本
 
@@ -212,5 +214,4 @@ CF_TOKEN=你的CF令牌 DOMAIN=hy2.example.com bash vps-install.sh   # DNS-01 �
 
 - [yonggekkk/argosbx](https://github.com/yonggekkk/argosbx) —— 原项目
 - [XTLS/Xray-core](https://github.com/XTLS/Xray-core) / [SagerNet/sing-box](https://github.com/SagerNet/sing-box) / [cloudflare/cloudflared](https://github.com/cloudflare/cloudflared)
-
 
