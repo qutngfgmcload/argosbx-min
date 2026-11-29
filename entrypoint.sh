@@ -114,6 +114,13 @@ if [ -n "${ARGO_DEC_KEY:-}" ] || [ -n "${ARGO_ENC_KEY:-}" ]; then
   [[ "$ARGO_DEC_KEY" == *".600s."* ]] || die "ARGO_DEC_KEY must be the decryption (.600s.) value"
   [[ "$ARGO_ENC_KEY" == *".0rtt."* ]] || die "ARGO_ENC_KEY must be the encryption (.0rtt.) value"
 fi
+[ -z "${REALITY_DEC_KEY:-}" ] || [[ "${REALITY_DEC_KEY}" =~ $VE_KEY_RE ]] || die "invalid REALITY_DEC_KEY (server value from 'xray vlessenc')"
+[ -z "${REALITY_ENC_KEY:-}" ] || [[ "${REALITY_ENC_KEY}" =~ $VE_KEY_RE ]] || die "invalid REALITY_ENC_KEY (client value from 'xray vlessenc')"
+if [ -n "${REALITY_DEC_KEY:-}" ] || [ -n "${REALITY_ENC_KEY:-}" ]; then
+  { [ -n "${REALITY_DEC_KEY:-}" ] && [ -n "${REALITY_ENC_KEY:-}" ]; } || die "REALITY_DEC_KEY and REALITY_ENC_KEY must be set together"
+  [[ "$REALITY_DEC_KEY" == *".600s."* ]] || die "REALITY_DEC_KEY must be the decryption (.600s.) value"
+  [[ "$REALITY_ENC_KEY" == *".0rtt."* ]] || die "REALITY_ENC_KEY must be the encryption (.0rtt.) value"
+fi
 
 # Keep the bearer token out of the environment inherited by ordinary child processes.
 SIGNAL_TOKEN_FILE=""
@@ -281,6 +288,23 @@ fi
 # ======================= Xray: VLESS-Reality and/or VLESS-Encryption+XHTTP (Argo origin) =======================
 XRAY_INBOUNDS=""
 if [ "$REALITY_PORT" != 0 ]; then
+  # Direct Reality uses its own VLESS Encryption pair; never share the Argo-origin keys.
+  if [ -n "${REALITY_DEC_KEY:-}" ] && [ -n "${REALITY_ENC_KEY:-}" ]; then
+    REALITY_DEC="$REALITY_DEC_KEY"
+    REALITY_ENC="$REALITY_ENC_KEY"
+  else
+    if [ ! -s "$DATA_DIR/secrets/reality_dec" ] || [ ! -s "$DATA_DIR/secrets/reality_enc" ]; then
+      VE="$("$BIN_DIR/xray" vlessenc)"
+      printf '%s\n' "$VE" | awk -F'"' '/^Authentication:/ {on = ($0 ~ /X25519/)} on && /"decryption"/ {printf "%s", $4; exit}' > "$DATA_DIR/secrets/reality_dec"
+      printf '%s\n' "$VE" | awk -F'"' '/^Authentication:/ {on = ($0 ~ /X25519/)} on && /"encryption"/ {printf "%s", $4; exit}' > "$DATA_DIR/secrets/reality_enc"
+    fi
+    REALITY_DEC="$(tr -d '\n' < "$DATA_DIR/secrets/reality_dec")"
+    REALITY_ENC="$(tr -d '\n' < "$DATA_DIR/secrets/reality_enc")"
+  fi
+  RE='^mlkem768x25519plus\.(native|xorpub|random)\.[0-9a-z]+\.[A-Za-z0-9_-]+$'
+  [[ "$REALITY_DEC" =~ $RE && "$REALITY_ENC" =~ $RE ]] || die "could not read VLESS Encryption keys from 'xray vlessenc' (delete $DATA_DIR/secrets/reality_dec and reality_enc to regenerate)"
+  [[ "$REALITY_DEC" == *".600s."* && "$REALITY_ENC" == *".0rtt."* ]] || die "invalid Reality VLESS Encryption key pair"
+  unset REALITY_DEC_KEY REALITY_ENC_KEY VE
   if [ -n "${REALITY_PRIVATE_KEY:-}" ]; then
     R_PRIV="$REALITY_PRIVATE_KEY"
   else
@@ -302,7 +326,7 @@ if [ "$REALITY_PORT" != 0 ]; then
       "listen": "::",
       "port": $REALITY_PORT,
       "protocol": "vless",
-      "settings": { "clients": [ { "id": "$UUID", "flow": "xtls-rprx-vision" } ], "decryption": "none" },
+      "settings": { "clients": [ { "id": "$UUID", "flow": "xtls-rprx-vision" } ], "decryption": "$REALITY_DEC" },
       "streamSettings": {
         "network": "tcp",
         "security": "reality",
@@ -318,7 +342,7 @@ if [ "$REALITY_PORT" != 0 ]; then
     }
 JSON
   )"
-  echo "vless://$UUID@$URL_HOST:$REALITY_PORT?encryption=none&flow=xtls-rprx-vision&security=reality&sni=$REALITY_SNI&fp=chrome&pbk=$R_PUB&sid=$SID&type=tcp&headerType=none#$NODE_NAME-reality" >> "$LINKS"
+  echo "vless://$UUID@$URL_HOST:$REALITY_PORT?encryption=$REALITY_ENC&flow=xtls-rprx-vision&security=reality&sni=$REALITY_SNI&fp=chrome&pbk=$R_PUB&sid=$SID&type=tcp&headerType=none#$NODE_NAME-reality" >> "$LINKS"
 fi
 
 if [ "$ARGO" = 1 ]; then

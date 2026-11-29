@@ -3,7 +3,7 @@
 由 [yonggekkk/argosbx](https://github.com/yonggekkk/argosbx) 精简改造而来（GPL-3.0，见 LICENSE）。只保留三个核心能力：
 
 - **Hysteria2**（sing-box，UDP）——自签 ECDSA 证书 + `pinSHA256` 证书锁定 + salamander 混淆，也支持挂载真实证书
-- **VLESS-Reality**（Xray，TCP）——免域名、防探测
+- **VLESS-Reality**（Xray，TCP）——免域名、防探测；直连默认启用 VLESS Encryption（ML-KEM-768 + X25519）和 Vision flow
 - **Cloudflare Argo 隧道**（cloudflared + VLESS Encryption + XHTTP）——无公网 IP / NAT 环境也能用，临时隧道零配置
 
 已移除：Socks5、TUIC、AnyTLS、NaiveProxy、Shadowsocks、WARP 出站、SAP 多账户部署等全部非核心功能。
@@ -26,7 +26,7 @@ docker exec proxy cat /data/links.txt   # 分享链接（含密钥，不会写�
 | `HY2_SNI` | `www.bing.com` | 自签证书的 SAN；用真实证书时填你的域名 |
 | `HY2_OBFS` | `1` | `1` 启用 salamander 混淆；`0` 关闭并启用 `MASQ_URL` 伪装 |
 | `MASQ_URL` | `https://www.bing.com` | `HY2_OBFS=0` 时的伪装站点 |
-| `REALITY_PORT` | `8443` | VLESS-Reality 的 TCP 端口，`0` 关闭 |
+| `REALITY_PORT` | `8443` | VLESS-Reality + VLESS Encryption 直连的 TCP 端口，`0` 关闭 |
 | `REALITY_SNI` | `addons.mozilla.org` | Reality 目标站，需支持 TLS 1.3 |
 | `ARGO` | `0` | `1` 启用 Argo 隧道 |
 | `ARGO_TOKEN` / `ARGO_DOMAIN` | 空 | 固定隧道：令牌 + 你在 Cloudflare 控制台配置的域名；两者都空则用临时隧道 |
@@ -45,9 +45,13 @@ docker exec proxy cat /data/links.txt   # 分享链接（含密钥，不会写�
 | `SERVER_HOST` | 自动 | 公网 IP 或域名；留空会通过 HTTPS 请求 api.ipify.org |
 | `NODE_NAME` | `node` | 节点备注名 |
 | `HY2_PASSWORD` `HY2_OBFS_PASSWORD` `REALITY_UUID` `ARGO_UUID` | 随机 | 可选覆盖，首次启动自动生成并保存在 `/data/secrets` |
-| `REALITY_PRIVATE_KEY` `REALITY_SID` `ARGO_PATH` `ARGO_DEC_KEY` `ARGO_ENC_KEY` | 随机/自动 | 无状态模式的密钥注入，见下文「无状态部署」 |
+| `REALITY_DEC_KEY` / `REALITY_ENC_KEY` | 自动 | Reality 直连的 VLESS Encryption 密钥对；默认自动生成并分别保存在 `/data/secrets/reality_dec`、`reality_enc`；手动提供时必须成对且来自同一次 `xray vlessenc` |
+| `ARGO_DEC_KEY` / `ARGO_ENC_KEY` | 自动 | Argo XHTTP 专用的独立 VLESS Encryption 密钥对，默认自动生成并持久化；不要与 Reality 密钥交叉配对 |
+| `REALITY_PRIVATE_KEY` `REALITY_SID` `ARGO_PATH` | 随机/自动 | 无状态模式的密钥注入，见下文「无状态部署」 |
 
 Compose 默认同时发布 UDP/8443（HY2）和 TCP/8443（Reality），适用于只开放 2000 以上端口的平台；如果平台指定了其他端口，需要同步调整 Compose 端口映射与对应的 `HY2_PORT` / `REALITY_PORT`。
+
+Reality 直连链接不再使用 `encryption=none`：服务端入站和 `links.txt` 中的客户端链接默认都使用 VLESS Encryption + `xtls-rprx-vision` + Reality。客户端需使用支持 VLESS Encryption、Vision 和 Reality 的较新 Xray 内核；较旧客户端可能无法导入或连接该链接。
 
 ## 使用真实域名证书（可选）
 
@@ -89,6 +93,7 @@ Argo 路径使用 **VLESS Encryption + XHTTP**：
 - XHTTP 使用 `packet-up` 模式，兼容固定隧道这类常规 CDN 回源；路径为随机值，只有拿到链接的人能访问（`*.trycloudflare.com` 临时隧道的 Worker 路径除外，见上文）。
 - UDP 无法通过 Argo，所以 HY2 不能走隧道。
 - **客户端要求**：需要支持 VLESS Encryption 和 XHTTP 的较新 Xray 内核客户端，请以所用客户端的发布说明为准。
+- Argo XHTTP 使用独立于 Reality 直连的密钥对，互不复用。
 - **从旧版（VMess-WS）升级**：旧的 `vmess://` 链接会失效，重启容器后从 `links.txt` 取新的 `vless://` 链接重新导入；`/data/secrets` 里的 Argo UUID 和路径保持不变，只会新增 `argo_dec` / `argo_enc` 两个文件。
 
 ## 部署在容器 PaaS（Northflank 等，只有 public HTTP/HTTPS 端口）
@@ -111,17 +116,17 @@ ARGO_PUBLIC_DOMAIN=你的平台公网域名   # 例如 xxx.northflank.app
 # 1) 生成 vlessenc 密钥对（取 X25519 组两条值）：
 docker run --rm --entrypoint /opt/bin/xray ghcr.io/qutngfgmcload/argosbx-min:latest vlessenc
 # 2) 随机 UUID / 路径：uuidgen；openssl rand -hex 8
-# 3) Northflank 环境变量：
+# 3) Northflank 环境变量（Argo-only 示例）：
 #    ARGO_UUID=<uuid>
 #    ARGO_PATH=<16位hex，不带斜杠>
 #    ARGO_DEC_KEY=<vlessenc 的 decryption (.600s.) 值>
 #    ARGO_ENC_KEY=<vlessenc 的 encryption (.0rtt.) 值>
 ```
 
-  开启 Reality 时同理注入 `REALITY_UUID` / `REALITY_PRIVATE_KEY`（`xray x25519` 的 Private key）/ `REALITY_SID`。HY2 的自签证书含 pinSHA256，无持久卷时 pin 每次重启会变，建议 HY2 只在能持久化 `/data` 的环境使用，或挂载真实证书文件。
+  要保留 Reality 直连时，还需注入 `REALITY_UUID`、`REALITY_PRIVATE_KEY`（`xray x25519` 的 Private key）、`REALITY_SID`，以及单独生成的一对 `REALITY_DEC_KEY` / `REALITY_ENC_KEY`。HY2 的自签证书含 pinSHA256，无持久卷时 pin 每次重启会变，建议 HY2 只在能持久化 `/data` 的环境使用，或挂载真实证书文件。
   密钥出现在平台环境变量里，注意控制面板访问权限。
 
-  ARGO_DEC_KEY，ARGO_ENC_KEY 有xray生成一对，.\xray.exe vlessenc，然后只取 X25519 那一组的两个值，两者必须来自同一次生成，成对使用。格式均为 mlkem768x25519plus.native/.../xorpub/random... 开头
+  `REALITY_DEC_KEY` / `REALITY_ENC_KEY` 与 `ARGO_DEC_KEY` / `ARGO_ENC_KEY` 各自使用一组 `xray vlessenc` 输出；不要在两种入口间复用或交叉配对。取 X25519 组的 `decryption`（服务端 `.600s.`）和 `encryption`（客户端 `.0rtt.`）值，格式以 `mlkem768x25519plus.native`、`xorpub` 或 `random` 开头。
 
 ## HY2 UDP 直连（NAT 打洞模式，无公网入站端口）
 

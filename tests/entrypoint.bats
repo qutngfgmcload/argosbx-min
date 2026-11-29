@@ -19,6 +19,14 @@ if [[ "$1" == x25519 ]]; then
   echo 'Password: BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB'
   exit 0
 fi
+if [[ "$1" == vlessenc ]]; then
+  cat <<'EOF'
+Authentication: X25519
+  "decryption": "mlkem768x25519plus.native.600s.serversecret"
+  "encryption": "mlkem768x25519plus.native.0rtt.clientpublic"
+EOF
+  exit 0
+fi
 if [[ "$1" == run && "$2" == -test ]]; then exit 0; fi
 exit 0
 SH
@@ -94,6 +102,12 @@ SH
   [ ! -e "$DATA_DIR/sing-box.json" ]
   python3 -m json.tool "$DATA_DIR/xray.json" >/dev/null
   grep -q '^vless://' "$DATA_DIR/links.txt"
+  grep -Fq '"decryption": "mlkem768x25519plus.native.600s.serversecret"' "$DATA_DIR/xray.json"
+  grep -Fq 'encryption=mlkem768x25519plus.native.0rtt.clientpublic&flow=xtls-rprx-vision&security=reality' "$DATA_DIR/links.txt"
+  ! grep -Fq 'encryption=none' "$DATA_DIR/links.txt"
+  [ "$(cat "$DATA_DIR/secrets/reality_dec")" = 'mlkem768x25519plus.native.600s.serversecret' ]
+  [ "$(cat "$DATA_DIR/secrets/reality_enc")" = 'mlkem768x25519plus.native.0rtt.clientpublic' ]
+  [ "$(stat -c '%a' "$DATA_DIR/secrets/reality_dec")" = 600 ]
 }
 
 @test "SIGNAL_TOKEN is not inherited and its temporary file is removed in generate-only mode" {
