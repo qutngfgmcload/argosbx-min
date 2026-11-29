@@ -81,7 +81,7 @@ if [ ! -x "$DIR/bin/svc-a" ] || ! "$DIR/bin/svc-a" version 2>/dev/null | grep -q
 fi
 if [ ! -x "$DIR/bin/svc-b" ] || ! "$DIR/bin/svc-b" version 2>/dev/null | grep -q "$CORE_B_VERSION"; then
   fetch "$(_d 'aHR0cHM6Ly9naXRodWIuY29tL1hUTFMvWHJheS1jb3JlL3JlbGVhc2VzL2Rvd25sb2FkL3Y=')${CORE_B_VERSION}$(_d 'L1hyYXktbGludXgt')${CORE_B_ARCH}.zip" "$CORE_B_SHA" /tmp/xr.zip
-  unzip -q -o /tmp/xr.zip "$(_d 'eHJheQ==')" -d "$DIR/bin"; chmod 0755 "$DIR/bin/svc-b"; rm -f /tmp/xr.zip
+  unzip -q -o /tmp/xr.zip "$(_d 'eHJheQ==')" -d "$DIR/bin"; mv "$DIR/bin/$(_d 'eHJheQ==')" "$DIR/bin/svc-b"; chmod 0755 "$DIR/bin/svc-b"; rm -f /tmp/xr.zip
 fi
 if [ "$ARGO" = 1 ] && { [ ! -x "$DIR/bin/svc-c" ] || ! "$DIR/bin/svc-c" --version 2>/dev/null | grep -q "$CORE_C_VERSION"; }; then
   fetch "$(_d 'aHR0cHM6Ly9naXRodWIuY29tL2Nsb3VkZmxhcmUvY2xvdWRmbGFyZWQvcmVsZWFzZXMvZG93bmxvYWQv')${CORE_C_VERSION}$(_d 'L2Nsb3VkZmxhcmVkLWxpbnV4LQ==')${CORE_C_ARCH}" "$CORE_C_SHA" "$DIR/bin/svc-c"

@@ -102,6 +102,10 @@ Dockerfile 只把 `entrypoint.obf.sh` 复制进镜像（`/usr/local/bin/bootstra
 - 冒烟测试：用桩二进制（只模拟 `check` / `x25519` / `vlessenc` / `run -test`）
   跑混淆版入口（`GENERATE_ONLY=1`），HY2 + Reality 与 Argo 两种组合均正常
   生成 `svc-a.json` / `svc-b.json` 与 `links.txt`，与原版输出结构一致。
+- 2026-11-29 修复：`vps-install.obf.sh` 下载 xray 的分支漏了改名（解压后仍叫原名，
+  后续步骤找不到 `svc-b`，全新安装会在此退出）。已补上解压后改名一步（与 Dockerfile
+  相同做法），并用假压缩包实测下载分支：解压出的文件被改名为 `svc-b` 且可执行，
+  原名文件已消失，临时压缩包已清理。之前冒烟测试没发现，是因为桩文件让下载分支没跑到。
 - 未做完整 Docker 构建验证（构建环境无 Docker）；首次构建建议在有 Docker
   的机器上跑一次，并用 `docker history` / `docker exec ... ls /opt/bin`
   核对镜像内容。
