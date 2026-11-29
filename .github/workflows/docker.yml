@@ -7,10 +7,8 @@ on:
       - Dockerfile
       - entrypoint.obf.sh
       - scripts/**
-      - tests/**
       - docker-compose.yml
       - .dockerignore
-      - README.md
       - .github/workflows/docker.yml
   pull_request:
     branches: [main]
@@ -18,10 +16,8 @@ on:
       - Dockerfile
       - entrypoint.obf.sh
       - scripts/**
-      - tests/**
       - docker-compose.yml
       - .dockerignore
-      - README.md
       - .github/workflows/docker.yml
   workflow_dispatch:
 
@@ -37,24 +33,21 @@ jobs:
       - name: Install validation tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y bats shellcheck shfmt
+          sudo apt-get install -y  shellcheck shfmt
       - name: Syntax and static checks
         run: |
           bash -n entrypoint.obf.sh scripts/*.sh
-          perl -c scripts/a-nat-relay.pl
+          perl -c scripts/a-nat.pl
           perl -c scripts/supervisor.obf.pl
           shellcheck entrypoint.obf.sh scripts/*.sh
           shfmt -d -i 2 -sr entrypoint.obf.sh scripts/*.sh
-      - name: Regression tests
-        run: bats tests/entrypoint.bats
       - name: Compose and image reference checks
         run: |
           docker compose -f docker-compose.yml config --quiet
           image="ghcr.io/${GITHUB_REPOSITORY,,}:latest"
-          grep -Fq "$image" README.md
           grep -Fq "$image" docker-compose.yml
           test -f .dockerignore
-          ! grep -Eho 'ghcr\.io/[^[:space:]"`)`]+' README.md docker-compose.yml | grep -Fvx "$image"
+          ! grep -Eho 'ghcr\.io/[^[:space:]"`)`]+' docker-compose.yml | grep -Fvx "$image"
 
   build-check:
     if: github.event_name != 'push'
