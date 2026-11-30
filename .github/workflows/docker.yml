@@ -37,7 +37,6 @@ jobs:
       - name: Syntax and static checks
         run: |
           bash -n entrypoint.obf.sh scripts/*.sh
-          perl -c scripts/a-nat.pl
           perl -c scripts/supervisor.obf.pl
           shellcheck entrypoint.obf.sh scripts/*.sh
           shfmt -d -i 2 -sr entrypoint.obf.sh scripts/*.sh
