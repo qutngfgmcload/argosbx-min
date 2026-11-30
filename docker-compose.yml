@@ -4,17 +4,14 @@ services:
     image: ghcr.io/qutngfgmcload/argosbx-min:latest
     container_name: core
     restart: unless-stopped
-    # Direct access needs a reachable public IP. For edge-only (NAT / no public IP) delete this whole `ports` block
-    # and set A_PORT=0, B_PORT=0, C=1: the container then only makes outbound connections.
+    # Direct access needs a reachable public IP. For edge-only (no public IP) delete this whole `ports` block
+    # and set B_PORT=0, C=1: the container then only makes outbound connections.
     ports:
-      - "8443:8443/udp"  # Service A
       - "8443:8443/tcp"  # Service B
     environment:
       SERVER_HOST: ""            # your public IP or domain; empty = auto-detect over HTTPS (api.ipify.org)
       NODE_NAME: "node"
-      A_PORT: "8443"          # UDP; 0 = disable
-      A_SNI: "www.bing.com"    # self-signed cert SAN; use your real domain if you mount a real cert
-      A_OBFS: "1"              # 1 = obfuscation (recommended)
+      SNI: "www.bing.com"       # self-signed cert SAN; use your real domain if you mount a real cert
       B_PORT: "8443"      # TCP; 0 = disable
       # --- Edge (needs no inbound port) ---
       C: "0"                  # 1 = enable; with C_PUBLIC_DOMAIN but NO token, the edge connection is skipped (direct-only)
@@ -26,13 +23,7 @@ services:
       # C_ADDRESS: ""         # optional: preferred edge IP/domain used by the client to connect
       # C_LISTEN: "0.0.0.0"   # only when an HTTPS endpoint (PaaS public endpoint) fronts the direct port
       # C_PUBLIC_DOMAIN: ""   # domain of that endpoint -> emits an extra direct link (needs C_LISTEN=0.0.0.0)
-      # --- UDP hole-punch mode (A direct via NAT mapping, no public inbound port needed) ---
-      # A_NAT: "1"              # perl helper owns A_PORT, STUN keepalive + signaling report
-      # SIGNAL_URL: ""            # e.g. https://vps:33443/report - POST ip/port/uri/time
-      # SIGNAL_TOKEN: ""          # Bearer token; stored briefly in a private tmpfs file
-      # SIGNAL_CA_BUNDLE: "/run/secrets/signaling-ca.pem" # optional private CA; mount read-only below
-      # STUN_SERVERS: "stun.l.google.com:19302"
-      # A_PASSWORD / A_OBFS_PASSWORD / B_UUID / C_UUID: optional, random values are generated if unset
+      # B_UUID / C_UUID: optional, random values are generated if unset
       # Stateless mode (no persistent /data): also C_PATH / C_DEC_KEY / C_ENC_KEY
     volumes:
       - core-data:/data         # secrets, certificate, configs, links.txt (mode 600)

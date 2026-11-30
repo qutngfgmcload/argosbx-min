@@ -2,13 +2,10 @@
 set -euo pipefail
 _d(){ printf '%s' "$1" | base64 -d; }
 _d(){ printf '%s' "$1" | base64 -d; }
-P_A=$(_d 'aHlzdGVyaWEy')
-P_A_URI=$(_d 'aHlzdGVyaWEyOi8v')
 P_B=$(_d 'dmxlc3M=')
 P_B_URI=$(_d 'dmxlc3M6Ly8=')
 P_B_ENC=$(_d 'dmxlc3NlbmM=')
 P_XH=$(_d 'eGh0dHA=')
-P_SAL=$(_d 'c2FsYW1hbmRlcg==')
 P_MLK=$(_d 'bWxrZW03Njh4MjU1MTlwbHVz')
 P_TUN=$(_d 'dHVubmVs')
 P_TT=$(_d 'VFVOTkVMX1RPS0VO')
@@ -19,10 +16,8 @@ P_TRACE=$(_d 'aHR0cHM6Ly93d3cuY2xvdWRmbGFyZS5jb20vY2RuLWNnaS90cmFjZQ==')
 umask 077
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
-PORT="${PORT:-443}"
 XH_PORT="${XH_PORT:-8443}"
 SNI="${SNI:-www.bing.com}"
-OBFS="${OBFS:-1}"
 DOMAIN="${DOMAIN:-}"
 CF_TOKEN="${CF_TOKEN:-}"
 export -n CF_TOKEN
@@ -36,12 +31,9 @@ DIR="${DIR:-/opt/svc}"
 NAME=svc
 C_IN_PORT=18080
 
-CORE_A_VERSION="${CORE_A_VERSION:-1.14.4}"
 CORE_B_VERSION="${CORE_B_VERSION:-26.10.21}"
 CORE_C_VERSION="${CORE_C_VERSION:-2026.10.5}"
 ACME_VERSION="${ACME_VERSION:-3.1.6}"
-CORE_A_SHA256_AMD64="${CORE_A_SHA256_AMD64:-231e57c18378f780a08de832844a1ca9716e17a7bcf82964b350844d243c03ac}"
-CORE_A_SHA256_ARM64="${CORE_A_SHA256_ARM64:-241cb4ccbf1a003235f8a969cc25d28cc74487df52721f6de28be7e37eae2ae9}"
 CORE_B_SHA256_AMD64="${CORE_B_SHA256_AMD64:-0eec3ed4163c273d8c8bf821f7d219e257921cf584aa3fb970715e458e631978}"
 CORE_B_SHA256_ARM64="${CORE_B_SHA256_ARM64:-d1304946c486d98e6b886e9b931eaaaebb23835b30e217638037b7f2721d4e9c}"
 CORE_C_SHA256_AMD64="${CORE_C_SHA256_AMD64:-e1bc0cf084fd9e590554fe769a86b1db46701c3f847a43d902f7b974a4e16298}"
@@ -53,18 +45,14 @@ CORE_C_SHA256_ARM64="${CORE_C_SHA256_ARM64:-72e0d05a67e09da87cf495e409a28c3cc599
 }
 case "$(uname -m)" in
 x86_64)
-  CORE_A_SHA="$CORE_A_SHA256_AMD64"
   CORE_B_SHA="$CORE_B_SHA256_AMD64"
   CORE_C_SHA="$CORE_C_SHA256_AMD64"
-  CORE_A_ARCH=amd64
   CORE_B_ARCH=64
   CORE_C_ARCH=amd64
   ;;
 aarch64)
-  CORE_A_SHA="$CORE_A_SHA256_ARM64"
   CORE_B_SHA="$CORE_B_SHA256_ARM64"
   CORE_C_SHA="$CORE_C_SHA256_ARM64"
-  CORE_A_ARCH=arm64
   CORE_B_ARCH=arm64-v8a
   CORE_C_ARCH=arm64
   ;;
@@ -75,16 +63,12 @@ aarch64)
 esac
 is_port() { [[ "$1" =~ ^[0-9]{1,5}$ ]] && [ "$1" -le 65535 ]; }
 is_host() { [[ "$1" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; }
-if ! is_port "$PORT" || ! is_port "$XH_PORT"; then
+if ! is_port "$XH_PORT"; then
   echo "[error] bad port" >&2
   exit 1
 fi
 is_host "$SNI" || {
   echo "[error] bad SNI" >&2
-  exit 1
-}
-[[ "$OBFS" =~ ^[01]$ ]] || {
-  echo "[error] OBFS must be 0/1" >&2
   exit 1
 }
 if [ "$C" = 1 ]; then
@@ -115,11 +99,9 @@ if [ -n "$DOMAIN" ]; then
     exit 1
   }
   SNI="$DOMAIN"
-  [ "$OBFS" = 1 ] && echo "[info] DOMAIN mode: obfs forced off (it would hide the real cert); masquerade covers probing"
-  OBFS=0
 fi
 
-echo "[1/7] prerequisites ..."
+echo "[1/6] prerequisites ..."
 if ! command -v curl > /dev/null || ! command -v unzip > /dev/null || ! command -v openssl > /dev/null || ! command -v git > /dev/null; then
   n=0
   until apt-get update -qq && apt-get install -y -qq curl ca-certificates openssl unzip git > /dev/null 2>&1; do
@@ -152,12 +134,7 @@ fetch() {
     exit 1
   }
 }
-echo "[2/7] binaries (pinned, verified) ..."
-if [ ! -x "$DIR/bin/svc-a" ] || ! "$DIR/bin/svc-a" version 2> /dev/null | grep -q "$CORE_A_VERSION"; then
-  fetch "$(_d 'aHR0cHM6Ly9naXRodWIuY29tL1NhZ2VyTmV0L3NpbmctYm94L3JlbGVhc2VzL2Rvd25sb2FkL3Y=')${CORE_A_VERSION}$(_d 'L3NpbmctYm94LQ==')${CORE_A_VERSION}-linux-${CORE_A_ARCH}-glibc.tar.gz" "$CORE_A_SHA" "$TMP_DIR/sb.tgz"
-  tar -xzf "$TMP_DIR/sb.tgz" --wildcards "$(_d 'Ki9zaW5nLWJveA==')" -O > "$DIR/bin/svc-a"
-  chmod 0755 "$DIR/bin/svc-a"
-fi
+echo "[2/6] binaries (pinned, verified) ..."
 if [ ! -x "$DIR/bin/svc-b" ] || ! "$DIR/bin/svc-b" version 2> /dev/null | grep -q "$CORE_B_VERSION"; then
   fetch "$(_d 'aHR0cHM6Ly9naXRodWIuY29tL1hUTFMvWHJheS1jb3JlL3JlbGVhc2VzL2Rvd25sb2FkL3Y=')${CORE_B_VERSION}$(_d 'L1hyYXktbGludXgt')${CORE_B_ARCH}.zip" "$CORE_B_SHA" "$TMP_DIR/xr.zip"
   unzip -q -o "$TMP_DIR/xr.zip" "$(_d 'eHJheQ==')" -d "$DIR/bin"
@@ -172,13 +149,11 @@ export "$P_XA=$DIR/bin"
 
 id "$NAME" > /dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$NAME"
 
-echo "[3/7] secrets / certificate ..."
+echo "[3/6] secrets / certificate ..."
 store() {
   [ -s "$DIR/data/$1" ] || openssl rand -hex "$2" > "$DIR/data/$1"
   tr -d '\n' < "$DIR/data/$1"
 }
-A_PW="$(store a_password 24)"
-OBFS_PW="$(store a_obfs 24)"
 UUID="$(
   [ -s "$DIR/data/uuid" ] || tr -d '\n' < /proc/sys/kernel/random/uuid > "$DIR/data/uuid"
   tr -d '\n' < "$DIR/data/uuid"
@@ -268,35 +243,8 @@ VE_RE='^'"$P_MLK"'\.(native|xorpub|random)\.[0-9a-z]+\.[A-Za-z0-9_-]+$'
 }
 find "$DIR/data" -maxdepth 1 -type f -exec chmod 0600 {} +
 
-echo "[4/7] Service A config ..."
-OBFS_JSON=""
-MASQ_JSON=""
-if [ "$OBFS" = 1 ]; then
-  OBFS_JSON="\"obfs\": {\"type\": \"$P_SAL\", \"password\": \"$OBFS_PW\"},"
-else MASQ_JSON="\"masquerade\": \"https://www.bing.com\","; fi
-cat > "$DIR/etc/svc-a.json" << JSON
-{
-  "log": { "level": "warn", "timestamp": true },
-  "dns": { "servers": [ { "type": "local", "tag": "local" } ] },
-  "inbounds": [
-    { "type": "$P_A", "tag": "in-a", "listen": "::", "listen_port": $PORT,
-      "users": [ { "password": "$A_PW" } ],
-      $OBFS_JSON
-      $MASQ_JSON
-      "tls": { "enabled": true, "server_name": "$SNI", "alpn": ["h3"], "min_version": "1.3",
-        "certificate_path": "$CERT", "key_path": "$KEY" } }
-  ],
-  "outbounds": [ { "type": "direct", "tag": "direct", "domain_resolver": "local" } ],
-  "route": { "rules": [
-      { "action": "resolve", "server": "local" },
-      { "ip_is_private": true, "action": "reject" },
-      { "ip_cidr": ["100.64.0.0/10", "192.0.0.0/24", "198.18.0.0/15"], "action": "reject" } ],
-    "final": "direct", "default_domain_resolver": "local" }
-}
-JSON
-"$DIR/bin/svc-a" check -c "$DIR/etc/svc-a.json"
 
-echo "[5/7] Service B config ..."
+echo "[4/6] Service B config ..."
 XH_TLS=""
 if [ -n "$DOMAIN" ]; then
   XH_TLS='"security": "tls",
@@ -362,7 +310,7 @@ if [ "$C" = 1 ]; then
 fi
 unset CF_TOKEN
 
-echo "[6/7] systemd services ..."
+echo "[5/6] systemd services ..."
 unit() {
   cat > "/etc/systemd/system/$1.service" << UNIT
 [Unit]
@@ -408,7 +356,6 @@ if [ "$HAVE_SYSTEMD" = 1 ]; then
     rm -f /etc/svc/credentials/tun-token /usr/local/libexec/svc-c-run
     rmdir /etc/svc/credentials 2> /dev/null || true
   fi
-  unit "$NAME-a" "Service A" "$DIR/bin/svc-a run -c $DIR/etc/svc-a.json" CAP_NET_BIND_SERVICE
   unit "$NAME-b" "Service B" "$DIR/bin/svc-b run -c $DIR/etc/svc-b.json" CAP_NET_BIND_SERVICE
   if [ "$C" = 1 ]; then
     unit "$NAME-c" "Service C" "$DIR/bin/svc-c $P_TUN --no-autoupdate --protocol $C_PROTOCOL --loglevel warn run" ""
@@ -417,10 +364,10 @@ if [ "$HAVE_SYSTEMD" = 1 ]; then
     chmod 0644 "/etc/systemd/system/${NAME}-c.service"
   fi
   systemctl daemon-reload
-  systemctl enable --now "$NAME-a" "$NAME-b" > /dev/null 2>&1
+  systemctl enable --now "$NAME-b" > /dev/null 2>&1
   [ "$C" = 1 ] && systemctl enable --now "$NAME-c" > /dev/null 2>&1
-  SERVICE_UNITS=("$NAME-a" "$NAME-b")
-  JOURNAL_UNITS=(-u "$NAME-a" -u "$NAME-b")
+  SERVICE_UNITS=("$NAME-b")
+  JOURNAL_UNITS=(-u "$NAME-b")
   if [ "$C" = 1 ]; then
     SERVICE_UNITS+=("$NAME-c")
     JOURNAL_UNITS+=(-u "$NAME-c")
@@ -433,26 +380,20 @@ if [ "$HAVE_SYSTEMD" = 1 ]; then
   fi
 else
   echo "      (systemd absent - start manually:"
-  echo "       $DIR/bin/svc-a run -c $DIR/etc/svc-a.json"
   echo "       $DIR/bin/svc-b run -c $DIR/etc/svc-b.json"
   [ "$C" = 1 ] && echo "       $P_TT=... $DIR/bin/svc-c $P_TUN --no-autoupdate --protocol $C_PROTOCOL run)"
 fi
 
-echo "[7/7] done. Share links saved to $DIR/data/links.txt (contains credentials; not printed):"
+echo "[6/6] done. Share links saved to $DIR/data/links.txt (contains credentials; not printed):"
 IP="$(curl -fsS --max-time 5 https://api.ipify.org || echo YOUR_VPS_IP)"
 DIRECT_ADDR="${DOMAIN:-$IP}"
-PIN="$(openssl x509 -in "$CERT" -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')"
 LINKS="$DIR/data/links.txt"
 : > "$LINKS"
 if [ -n "$DOMAIN" ]; then
-  Q="sni=$DOMAIN&alpn=h3&insecure=0"
   XH_TLS_Q="&security=tls&sni=$DOMAIN&fp=chrome"
 else
-  Q="sni=$SNI&alpn=h3&insecure=1&pinSHA256=$PIN"
-  [ "$OBFS" = 1 ] && Q="$Q&obfs=$P_SAL&obfs-password=$OBFS_PW"
   XH_TLS_Q=""
 fi
-echo "$P_A_URI$A_PW@$DIRECT_ADDR:$PORT/?$Q#$NAME-a" >> "$LINKS"
 echo "$P_B_URI$UUID@$DIRECT_ADDR:$XH_PORT?encryption=$C_ENC$XH_TLS_Q&type=$P_XH&path=%2F${XH_PATH#/}&mode=packet-up#$NAME-b" >> "$LINKS"
 if [ "$C" = 1 ]; then
   ADDR="${C_ADDRESS:-$C_DOMAIN}"
@@ -461,5 +402,5 @@ fi
 chmod 0600 "$LINKS"
 chown root:root "$LINKS"
 echo
-echo "Firewall: ufw allow ${PORT}/udp (A), ufw allow ${XH_PORT}/tcp (B); C needs no inbound."
-echo "Logs: journalctl -u $NAME-a -u $NAME-b $([ "$C" = 1 ] && echo "-u $NAME-c") -f"
+echo "Firewall: ufw allow ${XH_PORT}/tcp (B); C needs no inbound."
+echo "Logs: journalctl -u $NAME-b $([ "$C" = 1 ] && echo "-u $NAME-c") -f"
