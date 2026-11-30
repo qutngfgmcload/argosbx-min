@@ -7,8 +7,6 @@ P_A_URI=$(_d 'aHlzdGVyaWEyOi8v')
 P_B=$(_d 'dmxlc3M=')
 P_B_URI=$(_d 'dmxlc3M6Ly8=')
 P_B_ENC=$(_d 'dmxlc3NlbmM=')
-P_REAL=$(_d 'cmVhbGl0eQ==')
-P_FLOW=$(_d 'eHRscy1ycHJ4LXZpc2lvbg==')
 P_XH=$(_d 'eGh0dHA=')
 P_SAL=$(_d 'c2FsYW1hbmRlcg==')
 P_MLK=$(_d 'bWxrZW03Njh4MjU1MTlwbHVz')
@@ -33,7 +31,6 @@ A_SNI="${A_SNI:-www.bing.com}"
 A_OBFS="${A_OBFS:-1}"
 MASQ_URL="${MASQ_URL:-https://www.bing.com}"
 B_PORT="${B_PORT:-8443}"
-B_SNI="${B_SNI:-addons.mozilla.org}"
 C="${C:-0}"
 C_PORT="${C_PORT:-18080}"
 C_LISTEN="${C_LISTEN:-127.0.0.1}"
@@ -51,12 +48,6 @@ export -n SIGNAL_TOKEN
 SIGNAL_CA_BUNDLE="${SIGNAL_CA_BUNDLE:-}"
 STUN_SERVERS="${STUN_SERVERS:-stun.l.google.com:19302}"
 A_NAT_INTERNAL=18081
-D="${D:-0}"
-D_HOSTNAME="${D_HOSTNAME:-$NODE_NAME}"
-D_LOGIN_SERVER="${D_LOGIN_SERVER:-}"
-CTL_SOCK="/tmp/svc-e.sock"
-CTL_KEY="${D_AUTHKEY:-}"
-unset D_AUTHKEY
 
 C_TOK="${C_TOKEN:-}"
 unset C_TOKEN
@@ -72,7 +63,6 @@ is_port "$A_PORT" || die "A_PORT must be 0-65535"
 is_port "$B_PORT" || die "B_PORT must be 0-65535"
 if ! is_port "$C_PORT" || [ "$C_PORT" -lt 1024 ]; then die "C_PORT must be 1024-65535"; fi
 is_host "$A_SNI" || die "invalid A_SNI"
-is_host "$B_SNI" || die "invalid B_SNI"
 [[ "$MASQ_URL" =~ ^https?://[A-Za-z0-9./:_-]+$ ]] || die "invalid MASQ_URL"
 [[ "$NODE_NAME" =~ ^[A-Za-z0-9._-]{1,32}$ ]] || die "NODE_NAME: only A-Za-z0-9._- (max 32)"
 [[ "$A_OBFS" =~ ^[01]$ ]] || die "A_OBFS must be 0 or 1"
@@ -88,13 +78,6 @@ is_host "$B_SNI" || die "invalid B_SNI"
 [ -n "$SIGNAL_TOKEN" ] && [ -z "$SIGNAL_URL" ] && die "SIGNAL_TOKEN requires SIGNAL_URL"
 [ -z "$SIGNAL_CA_BUNDLE" ] || [ -r "$SIGNAL_CA_BUNDLE" ] || die "SIGNAL_CA_BUNDLE is not readable"
 [[ "$STUN_SERVERS" =~ ^[A-Za-z0-9.,:-]+$ ]] || die "invalid STUN_SERVERS"
-[[ "$D" =~ ^[01]$ ]] || die "D must be 0 or 1"
-if [ "$D" = 1 ]; then
-  [ "$A_PORT" != 0 ] || die "D=1 requires A_PORT != 0 (it exposes Service A)"
-  [ "$A_NAT" = 0 ] || die "D=1 and A_NAT=1 are mutually exclusive"
-fi
-[ -z "$D_LOGIN_SERVER" ] || [[ "$D_LOGIN_SERVER" =~ ^https?://[A-Za-z0-9._:-]+/?$ ]] || die "invalid D_LOGIN_SERVER"
-[[ "$D_HOSTNAME" =~ ^[A-Za-z0-9-]{1,63}$ ]] || die "invalid D_HOSTNAME (A-Za-z0-9- only; NODE_NAME default must comply)"
 [ -z "$C_DOMAIN" ] || is_host "$C_DOMAIN" || die "invalid C_DOMAIN"
 [ -z "$C_ADDRESS" ] || is_host "$C_ADDRESS" || die "invalid C_ADDRESS"
 [[ "$C_LISTEN" =~ ^(127\.0\.0\.1|0\.0\.0\.0)$ ]] || die "C_LISTEN must be 127.0.0.1 or 0.0.0.0"
@@ -109,8 +92,6 @@ if [ "$A_PORT" = 0 ] && [ "$B_PORT" = 0 ] && [ "$C" = 0 ]; then die "all protoco
 for v in A_PASSWORD A_OBFS_PASSWORD B_UUID C_UUID; do
   [ -z "${!v:-}" ] || [[ "${!v}" =~ ^[A-Za-z0-9-]{16,64}$ ]] || die "$v: 16-64 chars of A-Za-z0-9-"
 done
-[ -z "${B_PRIVATE_KEY:-}" ] || [[ "${B_PRIVATE_KEY}" =~ ^[A-Za-z0-9_-]{40,48}$ ]] || die "invalid B_PRIVATE_KEY (x25519 base64url)"
-[ -z "${B_SID:-}" ] || [[ "${B_SID}" =~ ^[0-9a-f]{2,16}$ ]] || die "invalid B_SID (even-length hex, max 16)"
 [ -z "${C_PATH:-}" ] || [[ "${C_PATH}" =~ ^[0-9a-f]{4,32}$ ]] || die "invalid C_PATH (hex, no leading slash)"
 VE_KEY_RE='^'"$P_MLK"'\.(native|xorpub|random)\.[0-9a-z]+\.[A-Za-z0-9_-]+$'
 [ -z "${C_DEC_KEY:-}" ] || [[ "${C_DEC_KEY}" =~ $VE_KEY_RE ]] || die "invalid C_DEC_KEY (server value)"
@@ -119,13 +100,6 @@ if [ -n "${C_DEC_KEY:-}" ] || [ -n "${C_ENC_KEY:-}" ]; then
   { [ -n "${C_DEC_KEY:-}" ] && [ -n "${C_ENC_KEY:-}" ]; } || die "C_DEC_KEY and C_ENC_KEY must be set together"
   [[ "$C_DEC_KEY" == *".600s."* ]] || die "C_DEC_KEY must be the decryption (.600s.) value"
   [[ "$C_ENC_KEY" == *".0rtt."* ]] || die "C_ENC_KEY must be the encryption (.0rtt.) value"
-fi
-[ -z "${B_DEC_KEY:-}" ] || [[ "${B_DEC_KEY}" =~ $VE_KEY_RE ]] || die "invalid B_DEC_KEY (server value)"
-[ -z "${B_ENC_KEY:-}" ] || [[ "${B_ENC_KEY}" =~ $VE_KEY_RE ]] || die "invalid B_ENC_KEY (client value)"
-if [ -n "${B_DEC_KEY:-}" ] || [ -n "${B_ENC_KEY:-}" ]; then
-  { [ -n "${B_DEC_KEY:-}" ] && [ -n "${B_ENC_KEY:-}" ]; } || die "B_DEC_KEY and B_ENC_KEY must be set together"
-  [[ "$B_DEC_KEY" == *".600s."* ]] || die "B_DEC_KEY must be the decryption (.600s.) value"
-  [[ "$B_ENC_KEY" == *".0rtt."* ]] || die "B_ENC_KEY must be the encryption (.0rtt.) value"
 fi
 
 SIGNAL_TOKEN_FILE=""
@@ -199,10 +173,11 @@ LINKS="$DATA_DIR/links.txt"
 PIDS=()
 export "$P_XA=${!P_XA:-$BIN_DIR}"
 
-if [ "$A_PORT" != 0 ]; then
-  CERT="$DATA_DIR/cert.pem"
-  KEY="$DATA_DIR/key.pem"
-  MARK="$DATA_DIR/cert.selfsigned"
+CERT="$DATA_DIR/cert.pem"
+KEY="$DATA_DIR/key.pem"
+MARK="$DATA_DIR/cert.selfsigned"
+CERT_MODE=custom
+if [ "$A_PORT" != 0 ] || [ "$B_PORT" != 0 ]; then
   if [ -s "$CERT" ] && [ -s "$KEY" ] && [ ! -f "$MARK" ]; then
     CERT_MODE=custom
   else
@@ -214,7 +189,9 @@ if [ "$A_PORT" != 0 ]; then
       printf '%s' "$A_SNI" > "$MARK"
     fi
   fi
+fi
 
+if [ "$A_PORT" != 0 ]; then
   OBFS_JSON=""
   MASQ_JSON=""
   if [ "$A_OBFS" = 1 ]; then
@@ -276,8 +253,6 @@ JSON
 
   if [ "$A_NAT" = 1 ]; then
     :
-  elif [ "$D" = 1 ]; then
-    :
   else
     echo "$P_A_URI$A_PW@$URL_HOST:$A_PORT/?$Q#$NODE_NAME-a" >> "$LINKS"
   fi
@@ -285,36 +260,6 @@ fi
 
 CORE_INBOUNDS=""
 if [ "$B_PORT" != 0 ]; then
-  if [ -n "${B_DEC_KEY:-}" ] && [ -n "${B_ENC_KEY:-}" ]; then
-    B_DEC="$B_DEC_KEY"
-    B_ENC="$B_ENC_KEY"
-  else
-    if [ ! -s "$DATA_DIR/secrets/b_dec" ] || [ ! -s "$DATA_DIR/secrets/b_enc" ]; then
-      VE="$("$BIN_DIR/svc-b" "$P_B_ENC")"
-      printf '%s\n' "$VE" | awk -F'"' '/^Authentication:/ {on = ($0 ~ /X25519/)} on && /"decryption"/ {printf "%s", $4; exit}' > "$DATA_DIR/secrets/b_dec"
-      printf '%s\n' "$VE" | awk -F'"' '/^Authentication:/ {on = ($0 ~ /X25519/)} on && /"encryption"/ {printf "%s", $4; exit}' > "$DATA_DIR/secrets/b_enc"
-    fi
-    B_DEC="$(tr -d '\n' < "$DATA_DIR/secrets/b_dec")"
-    B_ENC="$(tr -d '\n' < "$DATA_DIR/secrets/b_enc")"
-  fi
-  RE='^mlkem768x25519plus\.(native|xorpub|random)\.[0-9a-z]+\.[A-Za-z0-9_-]+$'
-  [[ "$B_DEC" =~ $RE && "$B_ENC" =~ $RE ]] || die "could not read encryption keys (delete $DATA_DIR/secrets/b_dec and b_enc to regenerate)"
-  [[ "$B_DEC" == *".600s."* && "$B_ENC" == *".0rtt."* ]] || die "invalid encryption key pair"
-  unset B_DEC_KEY B_ENC_KEY VE
-  if [ -n "${B_PRIVATE_KEY:-}" ]; then
-    R_PRIV="$B_PRIVATE_KEY"
-  else
-    PRIV_FILE="$DATA_DIR/secrets/b_private"
-    if [ ! -s "$PRIV_FILE" ]; then
-      "$BIN_DIR/svc-b" x25519 | awk -F': *' 'tolower($0) ~ /^private/ {printf "%s",$2}' > "$PRIV_FILE"
-    fi
-    R_PRIV="$(tr -d '\n' < "$PRIV_FILE")"
-  fi
-  unset B_PRIVATE_KEY
-  R_PUB="$("$BIN_DIR/svc-b" x25519 -i "$R_PRIV" | awk -F': *' 'tolower($1) ~ /^(password|public)/ {printf "%s",$2; exit}')"
-  if [ -z "$R_PRIV" ] || [ -z "$R_PUB" ]; then die "failed to derive keys"; fi
-  SID="$(secret b_sid 8 "${B_SID:-}")"
-  unset B_SID
   CORE_INBOUNDS="$(
     cat << JSON
     {
@@ -322,23 +267,24 @@ if [ "$B_PORT" != 0 ]; then
       "listen": "::",
       "port": $B_PORT,
       "protocol": "$P_B",
-      "settings": { "clients": [ { "id": "$UUID", "flow": "$P_FLOW" } ], "decryption": "$B_DEC" },
+      "settings": { "clients": [ { "id": "$UUID" } ], "decryption": "none" },
       "streamSettings": {
         "network": "tcp",
-        "security": "$P_REAL",
-        "${P_REAL}Settings": {
-          "show": false,
-          "target": "$B_SNI:443",
-          "xver": 0,
-          "serverNames": [ "$B_SNI" ],
-          "privateKey": "$R_PRIV",
-          "shortIds": [ "$SID" ]
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "$A_SNI",
+          "alpn": ["h2", "http/1.1"],
+          "certificates": [ { "certificateFile": "$CERT", "keyFile": "$KEY" } ]
         }
       }
     }
 JSON
   )"
-  echo "$P_B_URI$UUID@$URL_HOST:$B_PORT?encryption=$B_ENC&flow=$P_FLOW&security=$P_REAL&sni=$B_SNI&fp=chrome&pbk=$R_PUB&sid=$SID&type=tcp&headerType=none#$NODE_NAME-b" >> "$LINKS"
+  if [ "$CERT_MODE" = selfsigned ]; then
+    echo "$P_B_URI$UUID@$URL_HOST:$B_PORT?encryption=none&security=tls&sni=$A_SNI&fp=chrome&alpn=h2&type=tcp&allowInsecure=1#$NODE_NAME-b" >> "$LINKS"
+  else
+    echo "$P_B_URI$UUID@$URL_HOST:$B_PORT?encryption=none&security=tls&sni=$A_SNI&fp=chrome&alpn=h2&type=tcp#$NODE_NAME-b" >> "$LINKS"
+  fi
 fi
 
 if [ "$C" = 1 ]; then
@@ -468,47 +414,6 @@ if [ "$C" = 1 ] && [ "$RUN_C" = 1 ]; then
   unset C_TOK
 fi
 
-if [ "$D" = 1 ]; then
-  mkdir -p "$DATA_DIR/svc-d"
-  chmod 700 "$DATA_DIR/svc-d" 2> /dev/null || true
-  { [ -n "$CTL_KEY" ] || [ -s "$DATA_DIR/svc-d/svc-e.state" ]; } ||
-    die "D=1 requires D_AUTHKEY on first start (state persists in $DATA_DIR/svc-d afterwards)"
-  "$BIN_DIR/svc-e" --tun=userspace-networking --statedir="$DATA_DIR/svc-d" \
-    --socket="$CTL_SOCK" --port=0 &
-  PIDS+=($!)
-  for _ in $(seq 1 20); do
-    [ -S "$CTL_SOCK" ] && break
-    sleep 0.5
-  done
-  [ -S "$CTL_SOCK" ] || die "mesh agent did not create its control socket"
-  UP_ARGS=(--socket="$CTL_SOCK" up --hostname="$D_HOSTNAME" --accept-dns=false --timeout=45s)
-  [ -n "$CTL_KEY" ] && UP_ARGS+=(--auth-key="$CTL_KEY")
-  [ -n "$D_LOGIN_SERVER" ] && UP_ARGS+=(--login-server="$D_LOGIN_SERVER")
-  "$BIN_DIR/svc-d" "${UP_ARGS[@]}" || echo "[warn] 'mesh up' failed (bad key or login server?)" >&2
-  unset CTL_KEY
-  TN_IP=""
-  for _ in $(seq 1 30); do
-    TN_IP="$("$BIN_DIR/svc-d" --socket="$CTL_SOCK" ip -4 2> /dev/null | head -1 | tr -d '[:space:]' || true)"
-    [[ "$TN_IP" =~ ^100\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] && break
-    TN_IP=""
-    sleep 1
-  done
-  if [ -n "$TN_IP" ]; then
-    TN_URI="$P_A_URI$A_PW@$TN_IP:$A_PORT/?$Q#$NODE_NAME-ts-a"
-    echo "$TN_URI" >> "$LINKS"
-    echo "[ok] Mesh userspace is up ($TN_IP); A link added to $LINKS (address is stable across restarts)"
-    if [ -n "$SIGNAL_URL" ] && [ -n "$SIGNAL_TOKEN_FILE" ]; then
-      printf '{"ip":"%s","port":"%s","uri":"%s","time":"%s"}' \
-        "$TN_IP" "$A_PORT" "$TN_URI" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" |
-        SIGNAL_URL="$SIGNAL_URL" SIGNAL_TOKEN_FILE="$SIGNAL_TOKEN_FILE" SIGNAL_CA_BUNDLE="$SIGNAL_CA_BUNDLE" \
-          "$SIGNAL_REPORT_SCRIPT" &&
-        echo "[ok] mesh A link reported to the signaling server" ||
-        echo "[warn] failed to report the mesh link to the signaling server" >&2
-    fi
-  else
-    echo "[warn] Mesh agent started but no 100.x address was assigned (check D_AUTHKEY / D_LOGIN_SERVER)" >&2
-  fi
-fi
 
 if [ "$C" = 1 ] && [ "$RUN_C" = 1 ] && [ "$FIXED_C" = 0 ]; then
   QDOM=""
