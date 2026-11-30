@@ -10,11 +10,11 @@
 | --- | --- | --- |
 | `entrypoint.obf.sh` | `entrypoint.sh` | 混淆版入口 |
 | `scripts/vps-install.obf.sh` | `scripts/vps-install.sh` | 混淆版 VPS 安装脚本 |
-| `scripts/a-nat.pl` | `scripts/hy2-nat-relay.pl` | 改名 |
+| `scripts/a-nat.pl` | `scripts/hy2-nat-relay.pl` | 改名（2026-11-30 已删除，HY2 移除） |
 | `scripts/svc-c-credential.sh` | `scripts/cloudflared-credential.sh` | 混淆版凭证包装脚本 |
 | `scripts/supervisor.obf.pl` | `scripts/supervisor.pl` | 仅改了一处提示语 |
-| `scripts/signal-report.sh` | `scripts/signal-report.sh` | 原样保留 |
-| `scripts/StunResponse.pm` | `scripts/StunResponse.pm` | 原样保留 |
+| `scripts/signal-report.sh` | `scripts/signal-report.sh` | 原样保留（2026-11-30 已删除，HY2 移除） |
+| `scripts/StunResponse.pm` | `scripts/StunResponse.pm` | 原样保留（2026-11-30 已删除，HY2 移除） |
 | `Dockerfile` | `Dockerfile` | 入口与变量名已同步改名 |
 | `docker-compose.yml` | `docker-compose.yml` | 变量名与注释已同步改名 |
 | `.dockerignore` | `.dockerignore` | 删掉了已不存在的文件条目 |
@@ -24,11 +24,10 @@
 
 | obs_feat 里的名字 | 原始二进制 | 来源 |
 | --- | --- | --- |
-| `svc-a` | `sing-box` | sing-box 官方 release |
 | `svc-b` | `xray` | Xray-core 官方 release |
 | `svc-c` | `cloudflared` | Cloudflare 官方 release |
-| `svc-d` | `tailscale` | Tailscale 官方 release |
-| `svc-e` | `tailscaled` | Tailscale 官方 release（守护进程） |
+
+2026-11-30 精简：`svc-d`（tailscale）与 `svc-e`（tailscaled）已从 `obs_feat` 删除，不再下载；随后 `svc-a`（sing-box）也已删除（HY2 移除），不再下载。
 
 二进制启动时仍会打印自己的原始版本横幅（例如 `Xray 26.10.21`），这是二进制自身的输出，改不了。
 
@@ -36,36 +35,27 @@
 
 | obs_feat | 原始 | 说明 |
 | --- | --- | --- |
-| `svc-a.json` | `sing-box.json` | Service A 配置 |
 | `svc-b.json` | `xray.json` | Service B 配置 |
+
+已删除：`svc-a.json`（`sing-box.json`，HY2 配置，2026-11-30 已移除）。
 
 ## 环境变量（完整对照）
 
-### A（原 HY2 / Hysteria2）
+### A（原 HY2 / Hysteria2）——已删除（2026-11-30）
 
-| obs_feat（新） | 原始（旧） |
-| --- | --- |
-| `A_PORT` | `HY2_PORT` |
-| `A_SNI` | `HY2_SNI` |
-| `A_OBFS` | `HY2_OBFS` |
-| `A_NAT` | `HY2_NAT` |
-| `A_NAT_INTERNAL` | `HY2_NAT_INTERNAL`（内部端口，默认 18081） |
-| `A_PASSWORD` | `HY2_PASSWORD` |
-| `A_OBFS_PASSWORD` | `HY2_OBFS_PASSWORD` |
-| `A_PW`（内部） | `HY2_PW` |
+HY2 全部功能已从 `obs_feat` 删除，无对应新变量：`A_PORT`（`HY2_PORT`）、`A_SNI`（`HY2_SNI`，现由 `SNI` 替代，见下）、`A_OBFS`（`HY2_OBFS`）、`A_NAT`（`HY2_NAT`）、`A_NAT_INTERNAL`（`HY2_NAT_INTERNAL`）、`A_PASSWORD`（`HY2_PASSWORD`）、`A_OBFS_PASSWORD`（`HY2_OBFS_PASSWORD`）、内部 `A_PW`（`HY2_PW`）。另见：`SIGNAL_URL`、`SIGNAL_TOKEN`、`SIGNAL_CA_BUNDLE`、`STUN_SERVERS`（打洞/上报，随 HY2 一并移除）；`MASQ_URL`。
 
-### B（原 REALITY / VLESS-Reality）
+### B（原 REALITY / VLESS-Reality → 现为 VLESS + 普通 TLS）
+
+2026-11-30 精简：Reality 已移除。B 现为 VLESS + 普通 TLS，使用自签证书（CN=`SNI`，由 `HY2_SNI` 改名而来，现为 B 的证书域名），不再使用 `x25519` 私钥、shortId 与 VLESS 加密密钥。
 
 | obs_feat（新） | 原始（旧） |
 | --- | --- |
 | `B_PORT` | `REALITY_PORT` |
-| `B_SNI` | `REALITY_SNI` |
-| `B_PRIVATE_KEY` | `REALITY_PRIVATE_KEY` |
-| `B_SID` | `REALITY_SID` |
+| `SNI` | `HY2_SNI`（原为 A 的证书域名，现为 B 的证书域名） |
 | `B_UUID` | `REALITY_UUID` |
-| `B_DEC_KEY` | `REALITY_DEC_KEY` |
-| `B_ENC_KEY` | `REALITY_ENC_KEY` |
-| `B_DEC` / `B_ENC`（内部） | `REALITY_DEC` / `REALITY_ENC` |
+
+已删除，无对应新变量：`B_SNI`（`REALITY_SNI`）、`B_PRIVATE_KEY`（`REALITY_PRIVATE_KEY`）、`B_SID`（`REALITY_SID`）、`B_DEC_KEY` / `B_ENC_KEY`（`REALITY_DEC_KEY` / `REALITY_ENC_KEY`）、内部 `B_DEC` / `B_ENC`（`REALITY_DEC` / `REALITY_ENC`）。
 
 ### C（原 ARGO / 隧道）
 
@@ -89,31 +79,22 @@
 | `FIXED_C`（内部） | `FIXED_TUNNEL` |
 | `RUN_C`（内部） | `RUN_TUNNEL`（原为 `RUN_CLOUDFLARED`） |
 
-### D（原 TAILSCALE / Mesh）
-
-| obs_feat（新） | 原始（旧） |
-| --- | --- |
-| `D` | `TAILSCALE` |
-| `D_AUTHKEY` | `TS_AUTHKEY` |
-| `D_HOSTNAME` | `TS_HOSTNAME` |
-| `D_LOGIN_SERVER` | `TS_LOGIN_SERVER` |
-
 ### 其他变量
 
 | obs_feat（新） | 原始（旧） | 说明 |
 | --- | --- | --- |
 | `CORE_DNS` | `XRAY_DNS` | |
 | `CORE_INBOUNDS` | `XRAY_INBOUNDS` | 内部 |
-| `CORE_A_VERSION` / `CORE_B_VERSION` / `CORE_C_VERSION` / `CORE_D_VERSION` | `SINGBOX_VERSION` / `XRAY_VERSION` / `CF_VERSION` / `TS_VERSION` | 二进制版本 |
-| `CORE_A_SHA256_*` / `CORE_B_SHA256_*` / `CORE_C_SHA256_*` / `CORE_D_SHA256_*` | `SB_SHA256_*` / `XR_SHA256_*` / `CF_SHA256_*` / `TS_SHA256_*` | SHA256 校验值 |
+| `CORE_B_VERSION` / `CORE_C_VERSION` | `XRAY_VERSION` / `CF_VERSION` | 二进制版本 |
+| `CORE_B_SHA256_*` / `CORE_C_SHA256_*` | `XR_SHA256_*` / `CF_SHA256_*` | SHA256 校验值 |
 | `DNS_VAL`（内部） | `XDNS` | |
 | `TUN_ARGS`（内部） | `CF_ARGS` | |
 | `TUN_PID`（内部） | `CF_PID` | |
-| `CTL_SOCK` / `CTL_KEY`（内部） | `TS_SOCK` / `TS_KEY` | |
-| `TN_IP` / `TN_URI` / `UP_ARGS`（内部） | `TS_IP` / `TS_URI` / `TS_UP_ARGS` | |
 | `NAT_SCRIPT`（内部） | `NAT_RELAY_SCRIPT` | |
 | `SVC_LIB_DIR` | `ARGOSBX_LIB_DIR` | 脚本目录变量 |
 | `CF_TOKEN` | `CF_TOKEN` | 未改名（acme.sh DNS-01 用，与 Cloudflare 隧道无关） |
+
+已删除（2026-11-30 精简）：`CORE_A_VERSION` / `CORE_A_SHA256_*`（`SINGBOX_VERSION` / `SB_SHA256_*`，HY2 移除）；`CORE_D_VERSION` / `CORE_D_SHA256_*`（`TS_VERSION` / `TS_SHA256_*`）、`CTL_SOCK` / `CTL_KEY`（`TS_SOCK` / `TS_KEY`）、`TN_IP` / `TN_URI` / `UP_ARGS`（`TS_IP` / `TS_URI` / `TS_UP_ARGS`）。
 
 ### 无法改名的变量（用编码构造名字，源码里无明文）
 
@@ -128,12 +109,6 @@
 
 | obs_feat | 原始 |
 | --- | --- |
-| `a_obfs` | `hy2_obfs` |
-| `a_password` | `hy2_password` |
-| `b_dec` | `reality_dec` |
-| `b_enc` | `reality_enc` |
-| `b_private` | `reality_private` |
-| `b_sid` | `reality_sid` |
 | `b_path` | `xh_path` |
 | `c_dec` | `argo_dec` |
 | `c_enc` | `argo_enc` |
@@ -141,18 +116,19 @@
 | `c_path` | `argo_path` |
 | `uuid` | `uuid`（未改） |
 
+已删除（2026-11-30 精简，Reality 密钥文件）：`b_dec`（`reality_dec`）、`b_enc`（`reality_enc`）、`b_private`（`reality_private`）、`b_sid`（`reality_sid`）。已删除（HY2 密钥文件）：`a_obfs`（`hy2_obfs`）、`a_password`（`hy2_password`）。
+
 ## JSON 标签与链接后缀
 
 | obs_feat | 原始 |
 | --- | --- |
-| 入站标签 `in-a` | `hy2-in` |
-| 入站标签 `in-b` | `reality-in` |
+| 入站标签 `in-b` | `reality-in`（2026-11-30 起 B 改为普通 TLS，不再是 Reality） |
 | 入站标签 `in-c` | `argo-in` |
 | 入站标签 `in-d` | `xh-in` |
-| 链接后缀 `#node-a` | `#node-hy2` |
-| 链接后缀 `#node-b` | `#node-reality` |
+| 链接后缀 `#node-b` | `#node-reality`（2026-11-30 起链接改为 `encryption=none&security=tls`） |
 | 链接后缀 `#node-c` | `#node-argo` |
-| 链接后缀 `#node-ts-a` | `#node-ts-hy2` |
+
+已删除：入站标签 `in-a`（`hy2-in`）、链接后缀 `#node-a`（`#node-hy2`，HY2 相关，2026-11-30 已移除）；链接后缀 `#node-ts-a`（`#node-ts-hy2`，Mesh 相关，2026-11-30 已移除）。
 
 ## systemd 服务与目录
 
@@ -175,15 +151,10 @@
 
 | 变量 | base64 | 解码后（明文） |
 | --- | --- | --- |
-| `P_A` | `aHlzdGVyaWEy` | `hysteria2` |
-| `P_A_URI` | `aHlzdGVyaWEyOi8v` | `hysteria2://` |
 | `P_B` | `dmxlc3M=` | `vless` |
 | `P_B_URI` | `dmxlc3M6Ly8=` | `vless://` |
-| `P_B_ENC` | `dmxlc3NlbmM=` | `vlessenc`（xray 子命令） |
-| `P_REAL` | `cmVhbGl0eQ==` | `reality` |
-| `P_FLOW` | `eHRscy1ycHJ4LXZpc2lvbg==` | `xtls-rprx-vision` |
+| `P_B_ENC` | `dmxlc3NlbmM=` | `vlessenc`（xray 子命令，C 的 VLESS 加密密钥生成用） |
 | `P_XH` | `eGh0dHA=` | `xhttp` |
-| `P_SAL` | `c2FsYW1hbmRlcg==` | `salamander` |
 | `P_MLK` | `bWxrZW03Njh4MjU1MTlwbHVz` | `mlkem768x25519plus`（密钥格式） |
 | `P_TUN` | `dHVubmVs` | `tunnel`（cloudflared 子命令） |
 | `P_TT` | `VFVOTkVMX1RPS0VO` | `TUNNEL_TOKEN` |
@@ -196,8 +167,8 @@
 
 ## 异常排查（如何还原）
 
-1. **先看日志里的变量名**：日志与报错信息里出现的是新名字（`A_*` / `B_*` / `C_*` / `D_*`），按上表换回旧名字，再到 `feat` 分支的 `entrypoint.sh` 里找对应逻辑。
-2. **配置与链接里的协议名是正常的**：`svc-a.json` / `svc-b.json` / `links.txt` 里仍是 `hysteria2` / `vless` / `reality` / `xhttp` 等明文，这是运行必需的（见上表，源码里编码、运行时解码），不是清理不彻底。
-3. **密钥文件找不到**：检查 `$DATA_DIR/secrets/` 下的文件名是否按上表改名（例如旧部署的 `reality_dec` 在新版里叫 `b_dec`）；改名后旧密钥不会自动迁移，服务会重新生成密钥，客户端链接会变。
-4. **变量不生效**：确认用的是新名字（例如 `ARGO=1` 在新版里无效，要用 `C=1`）；旧名字在新版入口里不存在，不会报错，只会被忽略。
+1. **先看日志里的变量名**：日志与报错信息里出现的是新名字（`B_*` / `C_*`），按上表换回旧名字，再到 `feat` 分支的 `entrypoint.sh` 里找对应逻辑。
+2. **配置与链接里的协议名是正常的**：`svc-b.json` / `links.txt` 里仍是 `vless` / `xhttp` 等明文，这是运行必需的（见上表，源码里编码、运行时解码），不是清理不彻底。
+3. **密钥文件找不到**：检查 `$DATA_DIR/secrets/` 下的文件名是否按上表改名；改名后旧密钥不会自动迁移，服务会重新生成密钥，客户端链接会变。
+4. **变量不生效**：确认用的是新名字（例如 `ARGO=1` 在新版里无效，要用 `C=1`；`HY2_PORT` 等 HY2 变量已删除）；旧名字在新版入口里不存在，不会报错，只会被忽略。
 5. **需要看原始实现**：直接看 `feat` 分支的对应文件（`entrypoint.sh`、`scripts/vps-install.sh`、`scripts/hy2-nat-relay.pl` 等），逻辑与 `obs_feat` 一致，只是名字未混淆。
