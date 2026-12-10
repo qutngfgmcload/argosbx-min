@@ -2,7 +2,7 @@ name: build-image
 on:
   push:
     branches: [main]
-    paths: [Dockerfile, entrypoint.sh, .github/workflows/docker.yml]
+    paths: [Dockerfile, entrypoint.obf.sh, docker-compose.yml, .dockerignore, .github/workflows/docker.yml]
   workflow_dispatch:
 
 permissions:

@@ -76,7 +76,7 @@ HY2_PORT=0  REALITY_PORT=0  ARGO=1
 
 **IPv6 出网残废的平台**：部分平台（如 cloady 等 K8s PaaS）的 DNS 正常返回 AAAA 记录、但实际无 IPv6 出网——cloudflared 会反复去连不通的 v6 边缘地址（症状：`connection with edge closed` 反复出现、隧道半死不活），Xray 出站也会先撞 v6 导致真连接测试全部超时。启动时会自动探测 IPv6 出网，不通则自动加 `--edge-ip-version 4` 并让 Xray 仅按 IPv4 解析；可用 `ARGO_EDGE_IP=4|6|auto` 覆盖。
 
-**集群 DNS 不稳的平台**：cloady 等平台的 CoreDNS 会间歇性 i/o timeout（cloudflared 日志 `Failed to initialize/refresh DNS local resolver`），期间 cloudflared 靠自动重试恢复（该版本无 `--edge` 参数，边缘发现无法绕开 DNS）。Xray 出站默认改走 DoH（探测 `1.1.1.1:443` 可达即用 `https://1.1.1.1/dns-query`），不再依赖集群 DNS；`XRAY_DNS=localhost` 可回退系统解析。
+**集群 DNS 不稳的平台**：cloady 等平台的 CoreDNS 会间歇性 i/o timeout（cloudflared 日志 `Failed to initialize/refresh DNS local resolver`），期间 cloudflared 靠自动重试恢复（该版本无 `--edge` 参数，边缘发现无法绕开 DNS）。Xray 出站默认改走 DoH（探测 `1.1.1.1:443` 可达即用 `https://1.1.1.1/dns-query`），不再依赖集群 DNS；`CORE_DNS=localhost` 可回退系统解析。
 
 **cloady 平台限制（2026-11 实测，只适合跑 Argo）**：① 入口按 Host 路由但只透传 GET 类请求，XHTTP 的上传 POST 会被入口用 Go 默认 404 挡下（对照实验：同一 POST 走 Argo 隧道返回 xray 的 400+x-padding）→ `ARGO_PUBLIC_DOMAIN` 反代直连模式不可用；② UDP 端点只挂在 AAAA-only 域名上（无 A 记录），客户端网络到它无 IPv6 路由时 HY2 不可达（入口的 A 型 IP 无 UDP 响应）；③ 自定义域 CNAME 到平台不会签发证书，入口只回 `*.cloady.io` 证书（SNI 不匹配 x509 报错）。结论：该平台用 `HY2_PORT=0` + `ARGO=1` 纯隧道模式。
 
@@ -198,7 +198,7 @@ CF_TOKEN=你的CF令牌 DOMAIN=hy2.example.com bash vps-install.sh   # DNS-01 �
 - 三内核与容器同版本同 SHA256 固定；密钥持久化在 `/opt/argosbx/data`，重跑不变；三个 systemd 服务非 root 运行 + 加固 + 崩溃自启
 - 结束时直接打印三条分享链接（也存 `data/links.txt`）；防火墙提醒见脚本输出（HY2 是 **UDP**、XHTTP 是 TCP）
 - **为什么直连 XHTTP 不套 TLS**：新版 Xray 已移除 `allowInsecure`，自签证书链接会坏；自签证书对裸 IP 的伪装价值有限，而 VLESS Encryption 本身就是带认证的端到端加密。走 Cloudflare 的 Argo 链接则由 CF 提供真实证书
-- 升级内核：`SB_VERSION=... XR_VERSION=... CF_VERSION=...`（配对应 `*_SHA256_*`）重跑脚本
+- 升级内核：`CORE_A_VERSION=... CORE_B_VERSION=... CORE_C_VERSION=...`（配对应 `*_SHA256_*`）重跑脚本
 
 ## 升级内核版本
 
